@@ -67,6 +67,13 @@ function fractions(dataset, owned, type, channels) {
 const CHANNELS = [1, 3, 1, 1, 1, 3, 1, 1, 1, 2];
 
 /** Baut die Laufzeitdaten ohne Unique-Boni und ohne Rennmodus (FUN_005ac4f0). */
+const f = Math.fround;
+
+/** Torque curves are summed in single precision, as the game does: the menu rounds on exact halves. */
+function addCurve(target, source, share) {
+  source.forEach((v, i) => { target[i] = f(target[i] + f(f(v) * f(share))); });
+}
+
 export function buildBase(car, dataset, levels, parts) {
   // A car taken from a savegame brings its exact parts; otherwise whole packages are installed.
   const owned = parts ? new Set(parts) : installedParts(dataset, levels);
@@ -83,7 +90,7 @@ export function buildBase(car, dataset, levels, parts) {
     steering: car.steering,
     trans: { ...car.trans, gears: [...car.trans.gears] },
     rpm: [...car.rpm],
-    torque: [...car.torque], turbo: [...car.turbo], spool: [...car.spool],
+    torque: car.torque.map(Math.fround), turbo: car.turbo.map(Math.fround), spool: [...car.spool],
     dragK: car.dragK, df: [...car.downforce], brake: [...car.brake], limiter: car.limiter,
     nos: { ...car.nos },
     engineRefresh: car.engineRefresh,
@@ -116,13 +123,13 @@ export function buildBase(car, dataset, levels, parts) {
   }
   // 3 Motor (FUN_005a6d00)
   if (fr[3].f) {
-    addInto(R.torque, car.engTop.torque, fr[3].f);
+    addCurve(R.torque, car.engTop.torque, fr[3].f);
     addInto(R.spool, car.engTop.extra, fr[3].f);
   }
   // 4 Turbo (FUN_005a6e30): die Turbokurve wird immer auf den Motor addiert
   for (let i = 0; i < 9; i++) {
-    R.turbo[i] = lerp(R.turbo[i], car.turboTop[i], fr[4].f);
-    R.torque[i] += R.turbo[i];
+    R.turbo[i] = f(f(f(f(car.turboTop[i]) - R.turbo[i]) * f(fr[4].f)) + R.turbo[i]);
+    R.torque[i] = f(R.torque[i] + R.turbo[i]);
   }
   // 5 Fahrwerk (FUN_005a6fa0)
   if (fr[5].f) {
@@ -140,7 +147,7 @@ export function buildBase(car, dataset, levels, parts) {
   if (fr[7].f) {
     const level = Math.floor(typeLevels[7] + 0.5);
     if (level >= 1 && level <= 3) addInto(R.rpm, car.rpmLv[level - 1], 1);
-    addInto(R.torque, car.ecuTop.torque, fr[7].f);
+    addCurve(R.torque, car.ecuTop.torque, fr[7].f);
     addInto(R.spool, car.ecuTop.extra, fr[7].f);
   }
   if ([45, 46, 51].some((id) => owned.has(id))) R.limiter = 0;
@@ -176,13 +183,33 @@ export function applyUniques(R, uniques) {
     R.tires.steerResp += u.tires[2];
     R.tires.break2 += u.tires[3];
   }
-  if (uniques.engine) addInto(R.torque, u.engine, 1);
-  if (uniques.ecu) addInto(R.torque, u.ecu, 1);
+  if (uniques.engine) addCurve(R.torque, u.engine, 1);
+  if (uniques.ecu) addCurve(R.torque, u.ecu, 1);
   if (uniques.turbo) {
-    addInto(R.torque, u.turbo, 1);
-    addInto(R.turbo, u.turbo, 1);
+    addCurve(R.torque, u.turbo, 1);
+    addCurve(R.turbo, u.turbo, 1);
   }
   return R;
+}
+
+/**
+ * While a slider is set the game takes the unique torque bonuses off and adds them again
+ * (FUN_00599d90 / FUN_005997e0). In single precision that can change the last digit.
+ */
+export function reseatUniques(R, uniques) {
+  const u = R.car.unique;
+  const bonus = (name, i) => (uniques[name] ? Math.fround(u[name][i]) : 0);
+  for (let i = 0; i < 9; i++) {
+    const [engine, ecu, turbo] = [bonus('engine', i), bonus('ecu', i), bonus('turbo', i)];
+    // The menu reads the car many times between two presses, so the value has settled.
+    for (let k = 0; k < 4; k++) {
+      const on = f(f(f(R.torque[i] + engine) + ecu) + turbo);
+      R.torque[i] = f(f(f(on - engine) - ecu) - turbo);
+      R.turbo[i] = f(f(R.turbo[i] + turbo) - turbo);
+    }
+  }
+  // The drivetrain bonus stays on: nothing takes the torque split back.
+  if (uniques.drivetrain) R.trans.split = u.split;
 }
 
 /** Antriebsart wie im Spiel aus der Momentenverteilung (FUN_005a7750). */

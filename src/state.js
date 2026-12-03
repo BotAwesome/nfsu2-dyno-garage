@@ -1,5 +1,5 @@
 // Setup state, validation of imported data and localStorage (per car and race type).
-import { LANGUAGES, UNITS } from './i18n/index.js';
+import { browserLanguage, LANGUAGES, UNITS } from './i18n/index.js';
 import { UNIQUES } from './physics/build.js';
 import { MODES } from './physics/model.js';
 import { PART_COUNT } from './save/records.js';
@@ -85,9 +85,13 @@ export function loadStore(game) {
   }
 }
 
-export function sanitizePrefs(raw) {
+export function sanitizePrefs(raw, preferred) {
+  const known = LANGUAGES.some((l) => l.code === raw?.lang);
+  // Until the player picks a language, the browser's counts. Older versions stored "en" unasked.
+  const chosen = known && (raw.chosen === true || (raw.chosen === undefined && raw.lang !== 'en'));
   return {
-    lang: LANGUAGES.some((l) => l.code === raw?.lang) ? raw.lang : 'en',
+    lang: chosen ? raw.lang : browserLanguage(preferred),
+    chosen,
     units: raw?.units in UNITS ? raw.units : 'metric',
     view: raw?.view === 'expert' ? 'expert' : 'simple',
   };

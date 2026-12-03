@@ -13,7 +13,7 @@ export function useLockText() {
 }
 
 /** Four big sliders for everyone: gearing, suspension, ride height and nitrous. */
-export default function QuickTune({ analysis, onTune }) {
+export default function QuickTune({ analysis, onTune, extra }) {
   const { t, num } = useI18n();
   const lockText = useLockText();
   const { prep, config } = analysis;
@@ -28,7 +28,7 @@ export default function QuickTune({ analysis, onTune }) {
   ];
 
   return (
-    <Window title={t('quick.title')} aside={<button type="button" className="gbtn text-sm" onClick={() => onTune(() => emptyTune())}>{t('quick.reset')}</button>}>
+    <Window title={t('quick.title')}>
       <div className="sheet grid gap-2 @2xl:grid-cols-2">
         {controls.map(({ key, ids, low, high, readout, blocked }) => {
           const g = blocked ? null : group(analysis, ids);
@@ -48,6 +48,10 @@ export default function QuickTune({ analysis, onTune }) {
             />
           );
         })}
+      </div>
+      <div className="mt-2 grid gap-2">
+        {extra}
+        <button type="button" className="gbtn text-sm" onClick={() => onTune(() => emptyTune())}>{t('quick.reset')}</button>
       </div>
     </Window>
   );

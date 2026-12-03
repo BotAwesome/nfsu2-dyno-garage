@@ -4,40 +4,15 @@ import { test } from 'node:test';
 import { snapshot } from '../src/analyze.js';
 import { buildBase, installedParts, levelsOf, togglePart, withPackage } from '../src/physics/build.js';
 import { changesFor, openCar, switchCarMode } from '../src/save/garage.js';
-import { checkProfile, eaCrc, GROUPS, nameHash, PROFILE_SIZE } from '../src/save/profile.js';
+import { checkProfile, GROUPS } from '../src/save/profile.js';
 import { changeCar, exportSave, openSave } from '../src/save/savefile.js';
 import { bytesFromTune, tuneFromBytes } from '../src/save/tune.js';
-import { writeZip, zipCrc } from '../src/save/zip.js';
 import { defaultConfig, sanitizeConfig } from '../src/state.js';
+import { makeProfile, makeZip } from './synthetic.js';
 
 const game = JSON.parse(readFileSync(new URL('../src/data/game.json', import.meta.url), 'utf8'));
 const ids = game.original.cars.map((c) => c.id);
 const DATA = 0x24;
-
-/** An artificial profile with the layout of the game; no player data involved. */
-function makeProfile(cars) {
-  const bytes = new Uint8Array(PROFILE_SIZE);
-  const v = new DataView(bytes.buffer);
-  const dataSize = PROFILE_SIZE - DATA;
-  [0x4d433032, PROFILE_SIZE, 8, dataSize].forEach((value, i) => v.setUint32(i * 4, value, true));
-  v.setUint32(0x1c, 0x10d, true);
-  v.setUint32(0x20, dataSize, true);
-  bytes.set([...'TESTER'].map((c) => c.charCodeAt(0)), DATA + 0xd201);
-  for (const { group, slot, carId, parts = [], levels = [] } of cars) {
-    const at = DATA + GROUPS[group].start + slot * GROUPS[group].stride;
-    const body = at + 20;
-    v.setFloat32(at + 8, 123.5, true);
-    v.setUint32(at + 12, 1, true);
-    v.setUint32(body + 8, nameHash(carId), true);
-    for (const id of parts) bytes[body + 0x304 + id] = 1;
-    levels.forEach((level, i) => v.setFloat32(body + 0x2b4 + i * 4, level, true));
-    bytes.fill(100, body + 0x348, body + 0x348 + 5 * 41);
-  }
-  v.setUint32(0x10, eaCrc(bytes.subarray(0x1c, 0x24)), true);
-  v.setUint32(0x14, eaCrc(bytes.subarray(DATA)), true);
-  v.setUint32(0x18, eaCrc(bytes.subarray(0, 0x18)), true);
-  return bytes;
-}
 
 const upgraded = [...installedParts(game.installed, new Array(10).fill(3))].sort((a, b) => a - b);
 const profile = () => makeProfile([
@@ -110,11 +85,7 @@ test('changed parts and uniques are written with matching package levels; the ra
 test('a nfsu2.xyz ZIP keeps its other files byte for byte', async () => {
   const bytes = profile();
   const note = new TextEncoder().encode('settings stay as they are');
-  const entry = (name, data) => {
-    const nameBytes = new TextEncoder().encode(name);
-    return { name, nameBytes, flags: 0, method: 0, time: 0, crc: zipCrc(data), size: data.length, data };
-  };
-  const zip = await writeZip([entry('NFS Underground 2/TESTER/TESTER', bytes), entry('NFS Underground 2/TESTER/settings.ini', note)]);
+  const zip = await makeZip({ TESTER: bytes, 'settings.ini': note });
   const save = await openSave(zip, 'saves.zip', ids);
   assert.equal(save.type, 'zip');
   const car = save.profiles[0].cars.find((c) => c.carId === 'SKYLINE');

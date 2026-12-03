@@ -56,25 +56,94 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .sheet { background: rgb(190 195 188 / 0.2); border-radius: 12px; padding: 0.75rem; }
 .cell { background: rgb(0 0 0 / 0.42); border-radius: 8px; }
 
-/* Buttons like "Back" / "Continue" */
-.gbtn {
-  font: italic 600 1rem/1.2 var(--font-game);
-  min-height: 2.75rem;
-  padding: 0.4rem 1.1rem;
-  border-radius: 12px;
-  border: 3px solid rgb(185 189 182 / 0.7);
-  background: rgb(0 0 0 / 0.85);
-  color: #f2f3ef;
-  cursor: pointer;
+/* In the components layer, so utility classes on a single button win. */
+@layer components {
+  /* Buttons like "Back" / "Continue" */
+  .gbtn {
+    font: italic 600 1rem/1.2 var(--font-game);
+    min-height: 2.75rem;
+    padding: 0.4rem 1.1rem;
+    border-radius: 12px;
+    border: 3px solid rgb(185 189 182 / 0.7);
+    background: rgb(0 0 0 / 0.85);
+    color: #f2f3ef;
+    cursor: pointer;
+  }
+  .gbtn:hover { border-color: var(--color-lime); }
+  .gbtn:disabled { opacity: 0.45; cursor: default; }
+  .gbtn[aria-pressed="true"] { border-color: var(--color-lime); color: var(--color-lime); background: radial-gradient(ellipse at 50% 30%, rgb(160 210 70 / 0.5), rgb(40 55 15 / 0.8)); box-shadow: 0 0 16px -2px rgb(197 232 108 / 0.75); }
+  .gbtn-big { font-size: 1.5rem; min-height: 3.75rem; width: 100%; text-transform: uppercase; letter-spacing: 0.02em; }
+  .gbtn-big .glyph { width: 1em; height: 1em; vertical-align: -0.14em; }
+  .gbtn-run { border-color: var(--color-lime); background: linear-gradient(180deg, #8fd334, #4d8f10); color: #0d1704; }
+  .gbtn-run:hover { border-color: #fff; }
+  .gbtn-auto { border-color: #ffd257; background: linear-gradient(180deg, #f0b61d, #a97405); color: #1c1201; }
+  .gbtn-auto:hover { border-color: #fff; }
+  a.gbtn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4em; text-align: center; text-decoration: none; }
+  /* The own symbols (src/ui/Glyph.jsx) sit in a line of text like a letter. */
+  .glyph { display: inline-block; flex: none; width: 1.2em; height: 1.2em; vertical-align: -0.22em; fill: currentColor; }
 }
-.gbtn:hover { border-color: var(--color-lime); }
-.gbtn:disabled { opacity: 0.45; cursor: default; }
-.gbtn[aria-pressed="true"] { border-color: var(--color-lime); color: var(--color-lime); background: radial-gradient(ellipse at 50% 30%, rgb(160 210 70 / 0.5), rgb(40 55 15 / 0.8)); box-shadow: 0 0 16px -2px rgb(197 232 108 / 0.75); }
-.gbtn-big { font-size: 1.5rem; min-height: 3.75rem; width: 100%; text-transform: uppercase; letter-spacing: 0.04em; }
-.gbtn-run { border-color: var(--color-lime); background: linear-gradient(180deg, #8fd334, #4d8f10); color: #0d1704; }
-.gbtn-run:hover { border-color: #fff; }
-.gbtn-auto { border-color: #ffd257; background: linear-gradient(180deg, #f0b61d, #a97405); color: #1c1201; }
-.gbtn-auto:hover { border-color: #fff; }
+
+/* The pages in the top bar: the current one is boxed (a frame, so not told by colour alone). */
+.navlink { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.75rem; padding: 0.35rem 0.8rem; border: 2px solid transparent; border-radius: 10px; color: #e9ebe4; font-style: italic; font-weight: 600; text-decoration: none; }
+.navlink { --icon-accent: var(--color-lime); --icon-accent-opacity: 1; }
+.navlink:hover { background: rgb(255 255 255 / 0.12); }
+.navlink[aria-current="page"] { --icon-accent: #fff; color: var(--color-lime); border-color: var(--color-lime); background: radial-gradient(ellipse at 50% 20%, rgb(160 210 70 / 0.42), rgb(40 55 15 / 0.7)); }
+.navlink:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* The bar sits flush with the top edge of the window. */
+.topbar { border-start-start-radius: 0; border-start-end-radius: 0; }
+
+/* Only the page scrolls: nothing here gets a scrollbar of its own. What stays in view does so only
+   where it fits on the screen as a whole. */
+@media (min-width: 80rem) and (min-height: 40rem) {
+  html { scroll-padding-top: calc(var(--bar, 5rem) + 0.75rem); }
+  .topbar { position: sticky; top: 0; z-index: 10; background: rgb(0 0 0 / 0.92); }
+}
+@media (min-width: 80rem) and (min-height: 48rem) {
+  .side { position: sticky; top: calc(var(--bar, 5rem) + 0.75rem); }
+}
+/* Very wide and tall screens, expert view: dyno and results are columns of their own and stay
+   while the long column of sliders scrolls. */
+@media (min-width: 80rem) and (min-height: 56rem) {
+  @container (width >= 90rem) {
+    .stick { position: sticky; top: calc(var(--bar, 5rem) + 0.75rem); }
+  }
+}
+
+/* The page keeps clear of the edges, and of a notch where a phone is held sideways. */
+.page { --gutter: 0.5rem; padding: 0 max(var(--gutter), env(safe-area-inset-right, 0px)) var(--gutter) max(var(--gutter), env(safe-area-inset-left, 0px)); }
+@media (width >= 40rem) { .page { --gutter: 1rem; } }
+
+/* Phone (the same width as PHONE in src/ui/useMedia.js): the pages are a bar at the bottom, the two
+   main buttons of the tuning page sit on it, and the page leaves room for both. */
+@media (width < 48rem) {
+  html { scroll-padding-bottom: calc(var(--tabs, 3.75rem) + 0.5rem); }
+  html:has(.dock:not(:empty)) { scroll-padding-bottom: calc(var(--tabs, 3.75rem) + 5rem); }
+  .page { padding-bottom: calc(var(--tabs, 3.75rem) + var(--gutter)); }
+  .page:has(.dock:not(:empty)) { padding-bottom: calc(var(--tabs, 3.75rem) + 5rem); }
+  .window { padding: 0.5rem; }
+  .title { font-size: 1.3rem; }
+  section.window { scroll-margin-top: 0.5rem; }
+  /* A blur or a size container would keep the fixed pages inside the header. */
+  .topbar { container-type: normal; backdrop-filter: none; padding-top: max(0.5rem, env(safe-area-inset-top, 0px)); }
+  .tabs, .dock {
+    position: fixed;
+    inset-inline: 0;
+    z-index: 20;
+    padding-inline: max(0.4rem, env(safe-area-inset-left, 0px)) max(0.4rem, env(safe-area-inset-right, 0px));
+    background: rgb(8 9 8 / 0.97);
+    border-top: 1px solid rgb(185 189 182 / 0.35);
+  }
+  .tabs { bottom: 0; padding-block: 0.25rem max(0.25rem, env(safe-area-inset-bottom, 0px)); }
+  /* Each page is as wide as its name needs; where they do not fit in one row, the bar takes two. */
+  .tabs ul { gap: 0.1rem; }
+  .tabs li { flex: 1 1 auto; width: min-content; min-width: min-content; display: grid; }
+  .tabs .navlink { flex-direction: column; justify-content: center; gap: 0.1rem; min-height: 3.25rem; padding: 0.2rem 0.1rem; font-size: 0.66rem; line-height: 1.15; text-align: center; }
+  .tabs .icon { font-size: 1.15rem; }
+  .dock { bottom: var(--tabs, 3.75rem); padding-block: 0.4rem; }
+  .dock:empty { display: none; }
+  .dock .gbtn-big { min-height: 3.25rem; padding-inline: 0.25rem; font-size: clamp(0.75rem, 3.8vw, 0.95rem); letter-spacing: normal; }
+}
 
 .round {
   display: grid;
@@ -91,10 +160,16 @@ select { max-width: 100%; text-overflow: ellipsis; }
 }
 .round:hover { background: var(--color-lime); }
 .round:disabled { opacity: 0.35; cursor: default; }
+.round .glyph { width: 1.05rem; height: 1.05rem; }
 
 :where(.gbtn, .round, .tab, select, input, summary):focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
 select, input[type="file"] { font-family: var(--font-game); }
+input[type="number"] { min-height: 2.75rem; min-width: 0; padding: 0.35rem 0.7rem; border-radius: 10px; border: 2px solid rgb(185 189 182 / 0.55); background: #101210; color: inherit; font: italic 600 1rem/1.2 var(--font-game); }
+/* Shown only after the player is done with a field that does not fit. */
+.error-msg { display: none; font-size: 0.8rem; font-style: italic; color: #fca5a5; }
+input:user-invalid { border-color: #f87171; }
+input:user-invalid + .error-msg { display: block; }
 select {
   min-height: 2.75rem;
   padding: 0.35rem 0.7rem;
@@ -139,6 +214,26 @@ input[type="range"].vbar::-webkit-slider-runnable-track { width: 0.55rem; height
 input[type="range"].vbar::-webkit-slider-thumb { margin-top: 0; margin-left: -0.3rem; }
 input[type="range"].vbar::-moz-range-track { width: 0.55rem; height: 100%; }
 
+/* A car to choose: picture, name, base values. The name's button covers the whole card. */
+.car-card { position: relative; display: grid; align-content: start; gap: 0.35rem; padding: 0.6rem; border: 3px solid rgb(185 189 182 / 0.45); border-radius: 12px; background: rgb(0 0 0 / 0.6); }
+.car-card > img { width: 100%; height: auto; }
+.car-card h2 { margin: 0; font-size: 1rem; color: var(--color-lime); }
+.card-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.card-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.card-link:focus-visible { outline: none; }
+.car-card:hover, .car-card[data-current] { border-color: var(--color-lime); }
+.car-card[data-current] { box-shadow: 0 0 16px -2px rgb(197 232 108 / 0.75); }
+.car-card:has(.card-link:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; }
+
+.facts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.25rem; margin: 0; font-style: italic; font-variant-numeric: tabular-nums; }
+.facts > div { grid-column: span 2; }
+.facts > div:nth-child(n + 4) { grid-column: span 3; }
+.facts > div { padding: 0.2rem 0.4rem; border-radius: 6px; background: rgb(255 255 255 / 0.08); }
+.facts dt { font-size: 0.68rem; color: var(--color-soft); overflow-wrap: anywhere; }
+.facts dd { margin: 0; font-size: 0.85rem; font-weight: 600; }
+.bar { display: block; height: 0.45rem; overflow: hidden; border-radius: 99px; background: rgb(255 255 255 / 0.18); }
+.bar > span { display: block; height: 100%; border-radius: 99px; background: var(--color-go); }
+
 /* Rating bar of the results screen */
 .rating { position: relative; height: 0.55rem; border-radius: 99px; background: rgb(255 255 255 / 0.18); }
 .rating > span { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--color-go); transition: width 0.6s; }
@@ -155,6 +250,13 @@ input[type="range"].vbar::-moz-range-track { width: 0.55rem; height: 100%; }
 .data-table th, .data-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid rgb(255 255 255 / 0.14); text-align: right; }
 .data-table tr > :first-child { text-align: left; }
 .table-scroll { overflow-x: auto; }
+/* Five columns of dyno values still fit a phone. */
+@container (max-width: 30rem) {
+  .data-table.compact { font-size: 0.72rem; }
+  .data-table.compact th, .data-table.compact td { padding: 0.3rem 0.15rem; hyphens: auto; }
+}
+
+.keycap { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; border-radius: 50%; background: rgb(215 218 212 / 0.85); color: #14150f; font: 700 1rem/1 var(--font-game); }
 
 .tag { font-size: 0.62rem; font-weight: 700; line-height: 1; letter-spacing: 0.05em; padding: 0.2rem 0.35rem; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; font-style: normal; }
 .tag-file { color: var(--color-go); }

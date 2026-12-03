@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import { useI18n } from '../i18n/react.js';
+import CareerPanel from './CareerPanel.jsx';
+import GarageSlots from './GarageSlots.jsx';
 import { Window } from './kit.jsx';
-import { carName } from './names.js';
+import Glyph from './Glyph.jsx';
 
 const canPick = () => typeof window.showOpenFilePicker === 'function';
 
@@ -9,11 +11,8 @@ const canPick = () => typeof window.showOpenFilePicker === 'function';
 export default function MyGarage({ game, garage }) {
   const { t, num } = useI18n();
   const input = useRef(null);
-  const dialog = useRef(null);
   const [over, setOver] = useState(false);
-  const { file, profile, edit, datasetName, message, drafts } = garage;
-  const changed = Object.keys(drafts).length;
-  const nameOf = (carId) => carName(game[datasetName].cars.find((c) => c.id === carId));
+  const { file, profile } = garage;
 
   const choose = async () => {
     if (!canPick()) return input.current.click();
@@ -36,8 +35,6 @@ export default function MyGarage({ game, garage }) {
     await garage.open(blob, await handle?.catch(() => null));
   };
 
-  const save = () => (file.handle ? dialog.current.showModal() : garage.store('download'));
-
   return (
     <Window title={t('garage.title')}>
       <div
@@ -56,69 +53,43 @@ export default function MyGarage({ game, garage }) {
         />
         {!file ? (
           <>
-            <button type="button" className="gbtn gbtn-big" onClick={choose}>📂 {t('garage.open')}</button>
+            <button type="button" className="gbtn gbtn-big" onClick={choose}><Glyph name="folder" /> {t('garage.open')}</button>
             <p className="m-0 text-center text-sm text-soft italic">{t('garage.hint')}</p>
             <p className="m-0 text-center text-xs text-soft italic">{t('garage.where')}</p>
           </>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="m-0 text-sm text-soft italic">{t('garage.loaded', { file: file.save.fileName, n: profile.cars.length })}</p>
+              <p className="m-0 text-sm text-soft italic">
+                {t('garage.loaded', { file: file.save.fileName, n: num(profile.cars.length, 0) })}
+                {garage.unsaved && <span className="block text-amber">{t('garage.unsaved')}</span>}
+              </p>
               <div className="flex flex-wrap items-center gap-2">
                 {file.save.profiles.length > 1 && (
                   <select aria-label={t('garage.profile')} value={file.profile} onChange={(e) => garage.selectProfile(Number(e.target.value))}>
                     {file.save.profiles.map((p, i) => <option key={p.path} value={i}>{p.name}</option>)}
                   </select>
                 )}
+                <button type="button" className="gbtn text-sm" disabled={!garage.unsaved} onClick={garage.discard}><Glyph name="undo" /> {t('garage.discard')}</button>
                 <button type="button" className="gbtn text-sm" onClick={garage.close}>{t('garage.close')}</button>
               </div>
             </div>
-            <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 @md:grid-cols-2 @3xl:grid-cols-4">
-              {profile.cars.map((car) => {
-                const known = game[datasetName].cars.some((c) => c.id === car.carId);
-                const mine = edit?.path === profile.path && edit.car.key === car.key;
-                return (
-                  <li key={car.key} className="grid">
-                    <button type="button" className="gbtn grid justify-items-start gap-0.5 px-3 py-2 text-left" aria-pressed={mine} disabled={!known} onClick={() => garage.pick(car)}>
-                      <span className="max-w-full truncate">{known ? nameOf(car.carId) : t('garage.unknown')}</span>
-                      <span className="text-xs text-soft">{t(`garage.group.${car.group}`)} · {t('garage.parts', { n: num(car.parts.length, 0) })}</span>
-                      {drafts[garage.draftKey(car)] && <span className="text-xs text-amber">● {t('garage.changed')}</span>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {!profile.cars.length && <p className="m-0 text-center text-sm text-soft italic">{t('garage.empty')}</p>}
-            {edit ? (
+            {profile.garage && !profile.garage.linked && (
               <div className="cell grid gap-2 p-3">
-                <p className="m-0 text-lime italic">{t('garage.editing', { car: nameOf(edit.car.carId) })}</p>
-                <p className="m-0 text-xs text-soft italic">{t('garage.editingHint')}</p>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="gbtn gbtn-run basis-full" disabled={!changed} onClick={save}>💾 {t('garage.save')}</button>
-                  <button type="button" className="gbtn" disabled={!drafts[garage.draftKey(edit.car)]} onClick={garage.revert}>{t('garage.revert')}</button>
-                  <button type="button" className="gbtn" onClick={garage.leave}>{t('garage.done')}</button>
-                </div>
+                <p className="m-0 font-semibold text-amber italic">{t('garage.staleTitle')}</p>
+                <p className="m-0 text-sm italic">{t('garage.staleText')}</p>
+                <button type="button" className="gbtn justify-self-start" onClick={() => garage.relink(['garage.done.relinked'])}><Glyph name="link" /> {t('garage.relink')}</button>
               </div>
-            ) : (
-              <>
-                <p className="m-0 text-center text-sm text-soft italic">{t('garage.pick')}</p>
-                {changed > 0 && <button type="button" className="gbtn gbtn-run" onClick={save}>💾 {t('garage.save')}</button>}
-              </>
             )}
+            <div className="grid grid-cols-1 items-start gap-3 @7xl:grid-cols-[minmax(0,1fr)_26rem] @7xl:grid-rows-[auto_1fr]">
+              <GarageSlots key={profile.path} game={game} garage={garage} />
+              <div className="@container @7xl:col-start-1 @7xl:row-start-2">
+                <CareerPanel key={profile.path + ' career'} garage={garage} />
+              </div>
+            </div>
           </>
         )}
-        <p className="m-0 text-center text-sm text-lime italic empty:hidden" role="status">{message && t(...message)}</p>
       </div>
-
-      <dialog ref={dialog} aria-labelledby="garage-confirm" className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-2xl border-2 border-soft bg-ink p-4 text-white">
-        <h1 id="garage-confirm" className="subtitle">{t('garage.confirmTitle', { file: file?.save.fileName ?? '' })}</h1>
-        <p className="text-sm italic">{t('garage.confirmText')}</p>
-        <form method="dialog" className="flex flex-wrap justify-end gap-2">
-          <button className="gbtn" autoFocus>{t('garage.cancel')}</button>
-          <button className="gbtn" onClick={() => garage.store('download')}>{t('garage.confirmDownload')}</button>
-          <button className="gbtn gbtn-run" onClick={() => garage.store('write')}>{t('garage.confirmWrite')}</button>
-        </form>
-      </dialog>
     </Window>
   );
 }

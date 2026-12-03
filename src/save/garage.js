@@ -28,6 +28,12 @@ export function switchCarMode(edit, mode) {
   return { ...edit, tunes, config: { ...edit.config, mode, tune: tunes[mode] } };
 }
 
+/** The tuning of every race type as it is edited right now. */
+export const editTunes = (edit) => ({ ...edit.tunes, [edit.config.mode]: edit.config.tune });
+
+/** Replaces the tuning of every race type at once. */
+export const withTunes = (edit, tunes) => ({ ...edit, tunes, config: { ...edit.config, tune: tunes[edit.config.mode] } });
+
 /**
  * What has to be written into the savegame: only the fields that differ from the saved car.
  * Sliders are stored in whole percent. The rating stored with a car is its stock value and stays.
@@ -61,3 +67,26 @@ export function changesFor(game, edit) {
 }
 
 export const hasChanges = (game, edit) => Object.keys(changesFor(game, edit)).length > 0;
+
+const sameSetup = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The edited car as it is saved ("from") and as it will be ("to"), each with the stored slider
+ * positions of the race type. Null while nothing differs for this race type.
+ */
+export function compareSetups(game, datasetName, edit) {
+  const mode = edit.config.mode;
+  const saved = openCar(game, datasetName, edit.car, mode).config;
+  const from = { config: saved, bytes: [...edit.car.tunes[TUNE_MODES.indexOf(mode)]] };
+  const to = { config: edit.config, bytes: bytesFromTune(edit.config.tune, from.bytes) };
+  const keys = ['parts', 'uniques'];
+  const same = sameSetup(from.bytes, to.bytes) && keys.every((key) => sameSetup(from.config[key], to.config[key]));
+  return same ? null : { from, to };
+}
+
+/** The same for a setup made without a savegame: from the sliders on default. */
+export function compareWithDefault(config) {
+  const from = { config: { ...config, tune: emptyTune() }, bytes: bytesFromTune(emptyTune()) };
+  const to = { config, bytes: bytesFromTune(config.tune) };
+  return sameSetup(from.bytes, to.bytes) ? null : { from, to };
+}

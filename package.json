@@ -12,7 +12,9 @@
     "deploy": "npm test && npm run build && node tools/deploy.mjs",
     "game:snapshot": "pwsh -NoProfile -File tools/headless/snapshot.ps1",
     "game:ask": "node tools/headless/oracle.mjs",
-    "game:verify": "node tools/headless/verify.mjs && node tools/headless/verify-tune.mjs 600"
+    "game:render": "python tools/render/render_cars.py",
+    "game:stock": "node tools/headless/stockcars.mjs && node tools/headless/careerdata.mjs",
+    "game:verify": "node tools/headless/verify.mjs && node tools/headless/verify-tune.mjs 600 && node tools/headless/verify-menu.mjs 1500 && node tools/headless/verify-save.mjs 40"
   },
   "dependencies": {
     "react": "^19.3.1",

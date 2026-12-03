@@ -17,6 +17,78 @@ export function nameHash(text) {
   return hash;
 }
 
+/** Visual part keys of a car (body kit, paint, vinyls, ...). */
+export const KEY_COUNT = 170;
+/** A career record holds the car, lock and bought flags and what was bought for it. */
+export const CAREER_RECORD = 0x7f2;
+/** A "My Cars" record holds the car only. */
+export const MY_RECORD = 0x430;
+const AT = { handle: 4, rating: 8, used: 12, kind: 16, locked: 0x430, bought: 0x431 };
+const KEYS = 0x0c;
+const KIND = { career: 4, mine: 2 };
+
+/**
+ * Where a career record notes which parts were bought for its car: one bit per part (FUN_00503b10
+ * and FUN_005155a0). The shop offers a bought part regardless of the career's progress. The money
+ * spent and the prices that follow are left alone.
+ */
+const OWNED = [[0x436, 0x6c6], [0x6ca, 0x6d2], [0x7e2, CAREER_RECORD]];
+
+export const allOwned = (record) => OWNED.every(([from, to]) => record.subarray(from, to).every((v) => v === 0xff));
+
+/** Marks every part as bought for the car of a career record. */
+export function ownAllParts(record) {
+  const out = record.slice();
+  for (const [from, to] of OWNED) out.fill(0xff, from, to);
+  return out;
+}
+
+/** A free slot, as the game prepares one: only the tuning positions stand on default. */
+export function emptyRecord({ handle = 0, career, locked = false }) {
+  const out = new Uint8Array(career ? CAREER_RECORD : MY_RECORD);
+  const v = view(out);
+  v.setUint32(AT.handle, career ? handle : 0, true);
+  v.setUint32(AT.used, career ? 1 : 0, true);
+  v.setUint32(AT.kind, career ? KIND.career : KIND.mine, true);
+  out.fill(100, HEAD + BODY.tunes, HEAD + BODY.tunes + TUNE_MODES.length * TUNE_SIZE);
+  if (career && locked) out[AT.locked] = 1;
+  return out;
+}
+
+/** A stock car, byte for byte as the game's dealer creates it (checked by `npm run game:verify`). */
+export function newRecord(carId, stock, { handle, career }) {
+  const out = emptyRecord({ handle, career });
+  const v = view(out);
+  v.setUint32(AT.handle, handle, true);
+  v.setFloat32(AT.rating, stock.rating, true);
+  v.setUint32(AT.used, 1, true);
+  v.setUint32(HEAD, 1, true);
+  v.setUint32(HEAD + BODY.name, nameHash(carId), true);
+  stock.keys.forEach((key, i) => v.setUint32(HEAD + KEYS + i * 4, key, true));
+  if (career) out[AT.bought] = 1;
+  return out;
+}
+
+/** The parts of a record that differ from car to car. */
+export function stockData(record) {
+  const v = view(record);
+  return {
+    hash: v.getUint32(HEAD + BODY.name, true),
+    rating: v.getFloat32(AT.rating, true),
+    keys: Array.from({ length: KEY_COUNT }, (_, i) => v.getUint32(HEAD + KEYS + i * 4, true)),
+  };
+}
+
+/** Handle, lock and "a car is in it" of a slot, filled or not. */
+export function slotState(bytes, offset, career) {
+  const v = view(bytes);
+  return {
+    handle: v.getUint32(offset + AT.handle, true),
+    filled: v.getUint32(offset + HEAD + BODY.name, true) !== 0 && v.getUint32(offset + AT.used, true) === 1,
+    locked: career && bytes[offset + AT.locked] !== 0,
+  };
+}
+
 /** The car at `offset`, or null if the slot is empty. Cars unknown to the game data get carId null. */
 export function readRecord(bytes, offset, byHash) {
   const v = view(bytes);

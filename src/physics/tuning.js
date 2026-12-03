@@ -1,5 +1,5 @@
 // Slider-Freischaltung, Slider-Grenzen und das Dyno-Nullsummen-System aus speed2.exe.
-import { applyMode, applyUniques, buildBase, clamp, cloneRuntime } from './build.js';
+import { applyMode, applyUniques, buildBase, clamp, cloneRuntime, reseatUniques } from './build.js';
 import { curveAt, KW_PER_NM_RPM, nodeRpm, peakKw } from './dyno.js';
 
 export const ECU = 23;
@@ -30,6 +30,7 @@ function ruleFor(dataset, owned, stat) {
 
 /** Single precision, as the game calculates: halves of a slider step round the same way only so. */
 const f = Math.fround;
+export { adjust, rawBounds, setGear, singleRange };
 
 const minMax = (values) => [Math.min(...values), Math.max(...values)];
 const avg = (a, b) => (a + b) / 2;
@@ -79,7 +80,8 @@ function rawBounds(R, id) {
 function adjust([lo, hi], rule) {
   if (!rule) return [lo, hi];
   if (rule.mode === 2 || rule.mode === 3) return [lo + (hi - lo) * rule.down, hi + (hi - lo) * rule.up];
-  if (rule.mode === 4) return [Math.max(lo, rule.down), Math.min(hi, rule.up)];
+  // Mode 4 only ever widens the full range (FUN_0059b160); the slider limits are the rule itself.
+  if (rule.mode === 4) return [Math.min(lo, rule.down), Math.max(hi, rule.up)];
   return [lo + rule.down, hi + rule.up];
 }
 
@@ -96,8 +98,8 @@ function finalBounds(rule, lo, hi, ref, id) {
     else max = Math.min(max, f(start + up));
   } else if (rule.mode === 2) {
     const reach = f(f(max - min) * up);
-    if (id === 3 || id === 7) min = Math.max(min, f(start - reach));
-    max = Math.min(max, f(reach + start));
+    if (inverted) min = Math.max(min, f(start - reach));
+    else max = Math.min(max, f(reach + start));
   }
   if (max < min) [min, max] = [max, min];
   if (max === min) max = f(min + f(0.01));
@@ -147,7 +149,7 @@ function write(R, id, value, range) {
 /** Grenzen eines ECU- oder Turbo-Balkens inklusive Leistungsdeckel (FUN_005aca50, FUN_005ace80). */
 function curveRanges(base, rule, id) {
   const c = base.car;
-  const ref = id === ECU ? base.torque.map((v, i) => v - base.turbo[i]) : [...base.turbo];
+  const ref = id === ECU ? curveOf(base, 'ecu') : curveOf(base, 'turbo');
   const values = [];
   for (let i = 0; i < 9; i++) {
     if (id === ECU) values.push(c.torque[i], c.torque[i] + c.engTop.torque[i] + c.ecuTop.torque[i]);
@@ -182,6 +184,8 @@ export function prepare(game, config) {
   const dataset = game[config.dataset];
   const car = dataset.cars.find((c) => c.id === config.carId) ?? dataset.cars[0];
   const base = buildBase(car, dataset, config.levels, config.parts);
+  // The sliders start from the car as it is after the unique bonuses came off again.
+  reseatUniques(base, config.uniques);
   const unlockParts = config.sandbox ? installedFromStage3(dataset) : base.owned;
   const rules = {};
   for (let id = 0; id <= 24; id++) rules[id] = ruleFor(dataset, unlockParts, id);
@@ -250,7 +254,8 @@ function readPosition(frac) {
 }
 
 /** A position as the game stores it: whole percent (FUN_0059af80). */
-const storedPosition = (frac) => readPosition((clamp(Math.trunc(f(f(f(frac) * 100) + 100.5)), 0, 200) - 100) / 100);
+export const storedByte = (frac) => clamp(Math.trunc(f(f(f(frac) * 100) + 100.5)), 0, 200);
+const storedPosition = (frac) => readPosition((storedByte(frac) - 100) / 100);
 
 /**
  * The game sets all gears twice, in order, each from its starting value (FUN_005b4780). In the
@@ -261,8 +266,8 @@ function applyGears(prep, R, ranges, frac) {
   const { base } = prep;
   const ids = Array.from({ length: prep.gearCount }, (_, i) => i).filter((i) => prep.rules[10 + i]);
   const rangeOfGear = (i) => (i < prep.gearCount && prep.rules[10 + i] ? singleRange(R, base, prep.dataset, prep.rules[10 + i], 10 + i) : null);
+  const position = new Map(ids.map((i) => [i, readPosition(frac(10 + i))]));
   if (ids.some((i) => frac(10 + i) !== 0)) {
-    const position = new Map(ids.map((i) => [i, readPosition(frac(10 + i))]));
     const start = (i) => f(base.trans.gears[i]);
     const width = (range) => f(range.max - range.min);
     const wanted = (i, range) => f(start(i) + f(position.get(i) * width(range)));
@@ -279,7 +284,24 @@ function applyGears(prep, R, ranges, frac) {
     }
   }
   for (const i of ids) ranges[10 + i] = rangeOfGear(i);
+  return position;
 }
+
+/** The nine values of a graph as the game reads them: engine torque without turbo, or the turbo. */
+export const curveOf = (R, kind) => R.torque.map((v, i) => (kind === 'ecu' ? f(v - R.turbo[i]) : R.turbo[i]));
+
+export function writeCurve(R, kind, values) {
+  values.forEach((v, i) => {
+    if (kind === 'ecu') R.torque[i] = f(v + R.turbo[i]);
+    else {
+      R.torque[i] = f(f(R.torque[i] - R.turbo[i]) + v);
+      R.turbo[i] = v;
+    }
+  });
+}
+
+const within = (range, value) => clamp(value, f(range.min), f(range.max));
+const barTarget = (range, frac) => f(f(f(f(range.max) - f(range.min)) * readPosition(frac)) + f(range.ref));
 
 /** Wendet ein Setup in derselben Reihenfolge an wie das Spiel (FUN_005b4780, FUN_005b4dc0). */
 export function assemble(prep, config) {
@@ -301,43 +323,38 @@ export function assemble(prep, config) {
     const t = (target(dur, frac(16)) - dur.ref) / (dur.max - dur.min);
     R.nos.boost = clamp(boost.ref - t * (boost.max - boost.min), boost.min, boost.max);
   }
-  if (prep.rules[10]) applyGears(prep, R, ranges, frac);
+  const gearPositions = prep.rules[10] ? applyGears(prep, R, ranges, frac) : new Map();
 
   const sumBefore = R.torque.reduce((a, b) => a + b, 0);
-  if (prep.curves.ecu) {
-    prep.curves.ecu.forEach((range, i) => {
-      R.torque[i] = barValue(range, config.tune.ecu[i]) + R.turbo[i];
-    });
-  }
-  if (prep.curves.turbo) {
-    prep.curves.turbo.forEach((range, i) => {
-      const value = barValue(range, config.tune.turbo[i]);
-      R.torque[i] += value - R.turbo[i];
-      R.turbo[i] = value;
+  for (const kind of ['ecu', 'turbo']) {
+    const ranges = prep.curves[kind];
+    if (!ranges) continue;
+    // Bar by bar, and every time the game writes the whole curve back (FUN_005b2c00).
+    const targets = curveOf(R, kind).map((v, i) => (config.tune[kind][i] ? within(ranges[i], barTarget(ranges[i], config.tune[kind][i])) : v));
+    targets.forEach((value, bar) => {
+      const values = curveOf(R, kind);
+      values[bar] = value;
+      writeCurve(R, kind, values);
     });
   }
   // FUN_0059b3c0: die Summe der neun Drehmomentwerte bleibt erhalten.
   const diff = sumBefore - R.torque.reduce((a, b) => a + b, 0);
   const renormNm = Math.abs(diff) > 0.001 ? (diff / 9) * 1000 : 0;
-  if (renormNm) for (let i = 0; i < 9; i++) R.torque[i] += diff / 9;
+  if (renormNm) for (let i = 0; i < 9; i++) R.torque[i] = f(R.torque[i] + f(diff / 9));
 
   applyUniques(R, config.uniques);
   applyMode(R, config.mode, game.exe);
-  return { R, ranges, curves: prep.curves, renormNm };
+  return { R, ranges, curves: prep.curves, renormNm, gearPositions };
 }
 
 /**
  * Ein Balken wird bewegt (FUN_005b2c00): die direkten Nachbarn gehen um 25 % mit,
  * die naechsten sechs geben je 25 % ab. Reststuecke wandern auf weitere Balken.
  */
-export function moveBar(ranges, fracs, index, newFrac, weights) {
-  const values = ranges.map((r, i) => target(r, fracs[i]));
-  const initial = [...values];
-  const old = values[index];
-  const wanted = target(ranges[index], newFrac);
-  const delta = wanted - old;
-  if (Math.abs(delta) < 1e-7) return fracs;
-  values[index] = wanted;
+export function cascade(ranges, values, index, wanted, weights) {
+  const next = [...values];
+  const delta = f(wanted - next[index]);
+  next[index] = wanted;
   let rest = delta;
   let offset = 0;
   let used = 0;
@@ -348,18 +365,27 @@ export function moveBar(ranges, fracs, index, newFrac, weights) {
     if (j < 0 || j > 8) continue;
     let step = -rest;
     if (used < 9) {
-      step = delta * (weights[used] ?? 0);
+      step = f(delta * (weights[used] ?? 0));
       if (rest <= 0) step = Math.max(step, rest);
       else step = Math.min(step, rest);
     }
-    const next = clamp(values[j] + step, ranges[j].min, ranges[j].max);
-    rest += next - values[j];
-    values[j] = next;
+    const moved = clamp(f(next[j] + step), f(ranges[j].min), f(ranges[j].max));
+    rest = f(f(moved - next[j]) + rest);
+    next[j] = moved;
     used++;
   }
-  return values.map((v, i) => (v === initial[i] ? fracs[i] : toFraction(ranges[i], v)));
+  return next;
+}
+
+export function moveBar(ranges, fracs, index, newFrac, weights) {
+  const values = ranges.map((r, i) => f(target(r, fracs[i])));
+  const wanted = f(target(ranges[index], newFrac));
+  if (Math.abs(wanted - values[index]) < 1e-7) return fracs;
+  const next = cascade(ranges, values, index, wanted, weights);
+  return next.map((v, i) => (v === values[i] ? fracs[i] : toFraction(ranges[i], v)));
 }
 
 export const curveValue = barValue;
 export const singleValue = (range, frac) => target(range, frac);
+export { readPosition, write };
 export { curveAt };

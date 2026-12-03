@@ -5,9 +5,10 @@ import { shiftPoints } from '../../physics/model.js';
 import { curveValue, emptyTune, GEAR_IDS, moveBar, SLIDERS } from '../../physics/tuning.js';
 import { useI18n } from '../../i18n/react.js';
 import { ICONS } from '../icons.jsx';
-import { RangeRow, Tabs, TabPanel, Tag, VBar, Window } from '../kit.jsx';
+import { RangeRow, Tabs, TabPanel, VBar, Window } from '../kit.jsx';
 import { useLockText } from '../QuickTune.jsx';
 import { limits, rangeOf } from '../tuningControls.js';
+import Glyph from '../Glyph.jsx';
 
 const CATEGORIES = ['ecu', 'turbo', 'drivetrain', 'suspension', 'aero', 'nitrous'];
 const ENDS = { 0: ['soft', 'hard'], 4: ['soft', 'hard'], 1: ['soft', 'hard'], 5: ['soft', 'hard'], 2: ['soft', 'hard'], 6: ['soft', 'hard'], 3: ['low', 'high'], 7: ['low', 'high'], 18: ['rear', 'front'], 21: ['less', 'more'], 22: ['less', 'more'], 16: ['strong', 'long'] };
@@ -47,7 +48,7 @@ function Bars({ analysis, onTune, kind, id }) {
   const lockText = useLockText();
   const { prep, assembled, config } = analysis;
   const curve = prep.curves[kind];
-  if (!curve) return <p className="sheet m-0 italic">🔒 {t('tune.lockedBars', { title: t(`tune.${kind}`), why: lockText(prep.dataset, id) })}</p>;
+  if (!curve) return <p className="sheet m-0 italic"><Glyph name="lock" /> {t('tune.lockedBars', { title: t(`tune.${kind}`), why: lockText(prep.dataset, id) })}</p>;
   return (
     <div className="sheet grid gap-2">
       <p className="subtitle m-0 text-base">{t(`tune.${kind}`)}: {t('tune.perRpm', { unit: torque.unit })}</p>
@@ -136,7 +137,7 @@ function Drivetrain({ analysis, onTune }) {
   );
 }
 
-export default function Tuning({ analysis, onTune }) {
+export default function Tuning({ analysis, onTune, extra }) {
   const { t } = useI18n();
   const [category, setCategory] = useState('drivetrain');
   const single = useSingle(analysis, onTune);
@@ -153,17 +154,21 @@ export default function Tuning({ analysis, onTune }) {
     ecu: <Bars analysis={analysis} onTune={onTune} kind="ecu" id={23} />,
     turbo: <Bars analysis={analysis} onTune={onTune} kind="turbo" id={24} />,
     drivetrain: <Drivetrain analysis={analysis} onTune={onTune} />,
-    suspension: panel([3, 7, 0, 4, 1, 5, 2, 6, 8], t('tune.suspensionNote'), <Tag kind="model" />),
+    suspension: panel([3, 7, 0, 4, 1, 5, 2, 6, 8], t('tune.suspensionNote')),
     aero: panel([21, 22, 18, 19, 20], t('tune.aeroNote')),
     nitrous: noNos ? <p className="sheet m-0 italic">{t('quick.noNos')}</p> : panel([16], t('tune.nosNote')),
   };
 
   return (
-    <Window title={t('tune.title')} aside={<button type="button" className="gbtn text-sm" onClick={() => onTune(() => emptyTune())}>{t('quick.reset')}</button>}>
+    <Window title={t('tune.title')}>
       <div className="grid gap-2">
         <Tabs idPrefix="tune" label={t('tune.tabs')} value={category} onChange={setCategory} tabs={CATEGORIES.map((id) => ({ id, label: t(`tune.${id}`), icon: ICONS[id] }))} />
         <p className="subtitle cell m-0 py-1 text-center">{t(`tune.${category}`)}</p>
         <TabPanel idPrefix="tune" id={category}>{content[category]}</TabPanel>
+      </div>
+      <div className="mt-2 grid gap-2">
+        {extra}
+        <button type="button" className="gbtn text-sm" onClick={() => onTune(() => emptyTune())}>{t('quick.reset')}</button>
       </div>
     </Window>
   );

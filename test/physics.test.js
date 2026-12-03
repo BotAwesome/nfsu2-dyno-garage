@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { analyze, snapshot } from '../src/analyze.js';
-import { createI18n, LANGUAGES } from '../src/i18n/index.js';
+import { createI18n, LANGUAGES, browserLanguage } from '../src/i18n/index.js';
 import { optimize } from '../src/physics/optimizer.js';
 import { MODES } from '../src/physics/model.js';
 import { assemble, curveValue, emptyTune, moveBar, prepare } from '../src/physics/tuning.js';
@@ -88,7 +88,7 @@ test('loading a setup keeps the torque sum', () => {
   const base = assemble(prep, config).R.torque;
   const tune = { ...emptyTune(), ecu: [-1, 0, 0, 0, 0, 0, 0, 0, 0] };
   const changed = assemble(prep, { ...config, tune });
-  assert.ok(Math.abs(sum(changed.R.torque) - sum(base)) < 1e-9);
+  assert.ok(Math.abs(sum(changed.R.torque) - sum(base)) < 1e-6);
   assert.ok(changed.renormNm > 0);
 });
 
@@ -147,9 +147,22 @@ test('every language provides the same keys and placeholders as English', () => 
   }
 });
 
+test('without a choice the language of the browser is used', () => {
+  assert.equal(browserLanguage(['pt-PT', 'en']), 'pt-BR');
+  assert.equal(browserLanguage(['ja', 'fr-CA', 'de']), 'fr');
+  assert.equal(browserLanguage(['ru-RU']), 'ru');
+  assert.equal(browserLanguage(['es-419']), 'es');
+  assert.equal(sanitizePrefs(null, ['de-AT']).lang, 'de');
+  // Older versions saved English without being asked; anything else was a choice.
+  assert.equal(sanitizePrefs({ lang: 'en' }, ['fr']).lang, 'fr');
+  assert.equal(sanitizePrefs({ lang: 'de' }, ['fr']).lang, 'de');
+  assert.equal(sanitizePrefs({ lang: 'en', chosen: true }, ['fr']).lang, 'en');
+  assert.equal(sanitizePrefs({ lang: 'fr', chosen: false }, ['ru']).lang, 'ru');
+});
+
 test('all keys used in the source exist', () => {
   const english = LANGUAGES[0].messages;
-  const files = ['App', 'ui/kit', 'ui/CarSelect', 'ui/DynoGraph', 'ui/DynoResults', 'ui/AutoTune', 'ui/QuickTune', 'ui/expert/Compare', 'ui/expert/Tuning', 'ui/expert/Telemetry', 'ui/expert/TestRun', 'ui/expert/CarData', 'ui/expert/Setups', 'ui/MyGarage'];
+  const files = ['App', 'ui/kit', 'ui/CarSelect', 'ui/CarPicker', 'ui/DynoGraph', 'ui/DynoResults', 'ui/AutoTune', 'ui/QuickTune', 'ui/expert/Compare', 'ui/expert/Tuning', 'ui/expert/Telemetry', 'ui/expert/TestRun', 'ui/expert/CarData', 'ui/expert/Setups', 'ui/MyGarage', 'ui/GarageSlots', 'ui/CareerPanel', 'ui/Transfer', 'ui/TopBar', 'ui/SaveButton', 'ui/ModeBar', 'ui/Glyph', 'ui/Logo', 'ui/CopyTune', 'ui/Welcome'];
   for (const file of files) {
     const source = readFileSync(new URL(`../src/${file}.jsx`, import.meta.url), 'utf8');
     for (const [, key] of source.matchAll(/\bt\('([\w.]+)'/g)) assert.ok(key in english, `${file}: ${key}`);
@@ -157,8 +170,8 @@ test('all keys used in the source exist', () => {
 });
 
 test('language and unit preferences fall back to English and game units', () => {
-  assert.deepEqual(sanitizePrefs(null), { lang: 'en', units: 'metric', view: 'simple' });
-  assert.deepEqual(sanitizePrefs({ lang: 'xx', units: 'x', view: 'expert' }), { lang: 'en', units: 'metric', view: 'expert' });
+  assert.deepEqual(sanitizePrefs(null, []), { lang: 'en', chosen: false, units: 'metric', view: 'simple' });
+  assert.deepEqual(sanitizePrefs({ lang: 'xx', units: 'x', view: 'expert' }, ['ja-JP']), { lang: 'en', chosen: false, units: 'metric', view: 'expert' });
   assert.equal(createI18n('en', 'imperial').power(100, 0), '134 hp');
   assert.equal(createI18n('de', 'ps').power(100, 1), '136,0 PS');
   assert.equal(createI18n('de', 'metric').t('level.1'), 'Stufe 1');

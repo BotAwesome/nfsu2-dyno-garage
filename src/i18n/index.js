@@ -1,11 +1,34 @@
 // Languages and units. To add a language: create a file with the keys of en.js and register it below.
 import de from './de.js';
 import en from './en.js';
+import es from './es.js';
+import fr from './fr.js';
+import it from './it.js';
+import pl from './pl.js';
+import ptBR from './pt-BR.js';
+import ru from './ru.js';
 
 export const LANGUAGES = [
   { code: 'en', name: 'English', locale: 'en-US', messages: en },
   { code: 'de', name: 'Deutsch', locale: 'de-DE', messages: de },
+  { code: 'es', name: 'Español', locale: 'es-ES', messages: es },
+  { code: 'fr', name: 'Français', locale: 'fr-FR', messages: fr },
+  { code: 'it', name: 'Italiano', locale: 'it-IT', messages: it },
+  { code: 'pl', name: 'Polski', locale: 'pl-PL', messages: pl },
+  { code: 'pt-BR', name: 'Português (Brasil)', locale: 'pt-BR', messages: ptBR },
+  { code: 'ru', name: 'Русский', locale: 'ru-RU', messages: ru },
 ];
+
+const primary = (tag) => String(tag).toLowerCase().split('-')[0];
+
+/** The first of the browser's preferred languages that the app speaks, otherwise English. */
+export function browserLanguage(preferred = globalThis.navigator?.languages ?? []) {
+  for (const tag of preferred) {
+    const found = LANGUAGES.find((l) => primary(l.code) === primary(tag));
+    if (found) return found.code;
+  }
+  return LANGUAGES[0].code;
+}
 
 /** Factors from km/h, kW and Nm. "metric" is what the game shows in metric mode. */
 export const UNITS = {

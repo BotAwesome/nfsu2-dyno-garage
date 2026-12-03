@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n/react.js';
+import Glyph from './Glyph.jsx';
 
 export function Window({ title, aside, children, label }) {
   return (
@@ -38,7 +39,7 @@ export function RangeRow({ label, readout, value, min, max, step = 0.01, onChang
         <output htmlFor={id} className="font-semibold text-lime italic tabular-nums">{readout}</output>
       </div>
       {locked ? (
-        <p className="m-0 text-sm text-soft italic">🔒 {locked}</p>
+        <p className="m-0 text-sm text-soft italic"><Glyph name="lock" /> {locked}</p>
       ) : (
         <>
           <div className="flex items-center gap-3">

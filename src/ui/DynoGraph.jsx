@@ -33,7 +33,7 @@ export default function DynoGraph({ analysis, previousCurve, progress }) {
           <span className="cell py-1 text-amber">{num(live.torque, 0)} {torque.unit}</span>
         </div>
       )}
-      <div role="img" aria-label={t('dyno.aria', { power: power(analysis.summary.kw) })} className="h-72">
+      <div role="img" aria-label={t('dyno.aria', { power: power(analysis.summary.kw) })} className="h-56 md:h-72 xl:h-[clamp(15rem,calc(100dvh-34rem),24rem)]">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={rows} margin={{ top: 18, right: 4, left: 0, bottom: 0 }}>
             <CartesianGrid stroke="rgb(255 255 255 / 0.14)" />

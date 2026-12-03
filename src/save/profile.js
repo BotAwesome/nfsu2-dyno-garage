@@ -1,8 +1,8 @@
 // NFSU2 PC profile ("MC02", 54 966 bytes). Layout taken from the serializer in speed2.exe
-// (FUN_0052a280 and FUN_005166b0) and checked against real saves. Only car fields are written,
-// everything else stays byte for byte, and the three checksums are renewed.
+// (FUN_0052a280, FUN_005166b0 and FUN_00529230) and checked against real saves. Only the fields
+// being edited are written, everything else stays byte for byte, and the checksums are renewed.
 import { SaveError } from './errors.js';
-import { nameHash, patchRecord, readRecord } from './records.js';
+import { nameHash, patchRecord, readRecord, slotState } from './records.js';
 
 export { SaveError } from './errors.js';
 export { nameHash, PART_COUNT, TUNE_MODES, TUNE_SIZE } from './records.js';
@@ -10,8 +10,18 @@ export { nameHash, PART_COUNT, TUNE_MODES, TUNE_SIZE } from './records.js';
 export const PROFILE_SIZE = 54966;
 const MAGIC = 0x4d433032;
 const VERSION = 0x10d;
-const DATA = 0x24;
+/** Start of the data part; all positions below count from here. */
+export const DATA = 0x24;
 const NAME_AT = 0xd201;
+/** Length of the cars at the start of the data. */
+export const CARS_SIZE = 39230;
+const STOCK_HANDLE = 4; // handle of the first car of the stock list
+const STOCK_ENTRY = 24; // one car of that list: ?, handle, rating, ?, ?, car type
+const STOCK_COUNT = 0x480;
+const MONEY_AT = 0xa146;
+const HAS_CAR_AT = 0xad5a; // the career drives a car ...
+const CAR_AT = 0xad5b; // ... this one (its slot handle)
+export const MAX_MONEY = 999_999_999;
 
 /** Car blocks inside the data part: offset of the first record, record stride, count. */
 export const GROUPS = {
@@ -79,9 +89,49 @@ export function isGarageFile(bytes) {
   return bytes.length > GARAGE.start && view(bytes).getUint32(0, true) === GARAGE.magic && (bytes.length - GARAGE.start) % GARAGE.stride === 0;
 }
 
+export const garageSlots = (bytes) => (isGarageFile(bytes) ? (bytes.length - GARAGE.start) / GARAGE.stride : 0);
+
 export function readGarageCars(bytes, carIds) {
   if (!isGarageFile(bytes)) return [];
-  return readBlock(bytes, hashes(carIds), 'extra', GARAGE.start, GARAGE.stride, (bytes.length - GARAGE.start) / GARAGE.stride);
+  return readBlock(bytes, hashes(carIds), 'extra', GARAGE.start, GARAGE.stride, garageSlots(bytes));
+}
+
+function garageAt(bytes, slot) {
+  if (!(slot >= 0 && slot < garageSlots(bytes))) throw new SaveError('save.noCar');
+  return GARAGE.start + slot * GARAGE.stride;
+}
+
+export const readGarageSlot = (bytes, slot) => slotState(bytes, garageAt(bytes, slot), true);
+
+export function garageRecord(bytes, slot) {
+  const at = garageAt(bytes, slot);
+  return bytes.slice(at, at + GARAGE.stride);
+}
+
+export function writeGarageSlot(bytes, slot, record) {
+  const at = garageAt(bytes, slot);
+  if (record.length !== GARAGE.stride) throw new SaveError('save.badValue');
+  const out = bytes.slice();
+  out.set(record, at);
+  return out;
+}
+
+/** A changed copy of the profile with renewed checksums; `change` gets the copy and a view on it. */
+export function editProfile(bytes, change) {
+  checkProfile(bytes);
+  const out = bytes.slice();
+  change(out, view(out));
+  const v = view(out);
+  v.setUint32(0x14, eaCrc(out.subarray(DATA)), true);
+  v.setUint32(0x18, eaCrc(out.subarray(0, 0x18)), true);
+  checkProfile(out);
+  return out;
+}
+
+function recordAt(group, slot) {
+  const g = GROUPS[group];
+  if (!g || !(slot >= 0 && slot < g.count)) throw new SaveError('save.noCar');
+  return DATA + g.start + slot * g.stride;
 }
 
 /**
@@ -89,16 +139,61 @@ export function readGarageCars(bytes, carIds) {
  * parts (ids), levels (10 numbers), uniques (10 flags), tunes (5 × 41 bytes), rating.
  */
 export function writeCar(bytes, car, changes) {
-  checkProfile(bytes);
-  const g = GROUPS[car.group];
-  if (!g || !(car.slot >= 0 && car.slot < g.count)) throw new SaveError('save.noCar');
-  const out = bytes.slice();
-  patchRecord(out, DATA + g.start + car.slot * g.stride, car, changes);
-  const v = view(out);
-  v.setUint32(0x14, eaCrc(out.subarray(DATA)), true);
-  v.setUint32(0x18, eaCrc(out.subarray(0, 0x18)), true);
-  checkProfile(out);
-  return out;
+  const at = recordAt(car.group, car.slot);
+  return editProfile(bytes, (out) => patchRecord(out, at, car, changes));
+}
+
+/** Handle, filled and locked of one slot of the profile. */
+export const readSlot = (bytes, group, slot) => slotState(bytes, recordAt(group, slot), group === 'career');
+
+/** A copy of the whole record of a slot. */
+export function slotRecord(bytes, group, slot) {
+  const at = recordAt(group, slot);
+  return bytes.slice(at, at + GROUPS[group].stride);
+}
+
+/** Replaces the whole record of a slot. */
+export function writeSlot(bytes, group, slot, record) {
+  const at = recordAt(group, slot);
+  if (record.length !== GROUPS[group].stride) throw new SaveError('save.badValue');
+  return editProfile(bytes, (out) => out.set(record, at));
+}
+
+/** Makes the career drive `handle` if it has no car yet. */
+export function driveFirstCar(bytes, handle) {
+  if (bytes[DATA + HAS_CAR_AT]) return bytes;
+  return editProfile(bytes, (out, v) => {
+    out[DATA + HAS_CAR_AT] = 1;
+    v.setUint32(DATA + CAR_AT, handle, true);
+  });
+}
+
+/** Points everything that remembers the car `gone` (career car, last used car) to `instead`. */
+export function redirectCar(bytes, gone, instead) {
+  return editProfile(bytes, (out, v) => {
+    for (let at = DATA + CARS_SIZE; at + 4 <= out.length; at++) if (v.getUint32(at, true) === gone) v.setUint32(at, instead, true);
+  });
+}
+
+export const stockHandle = (bytes) => view(bytes).getUint32(DATA + STOCK_HANDLE, true);
+
+/** The stock rating this profile's own game data gives a car type, or null if its list has none. */
+export function stockRating(bytes, typeIndex) {
+  const v = view(bytes);
+  const count = Math.min(48, v.getUint32(DATA + STOCK_COUNT, true));
+  for (let i = 0; i < count; i++) {
+    const at = DATA + i * STOCK_ENTRY;
+    if (v.getUint32(at + 20, true) === typeIndex) return v.getFloat32(at + 8, true) || null;
+  }
+  return null;
+}
+
+/** The career bank. */
+export const readMoney = (bytes) => view(bytes).getInt32(DATA + MONEY_AT, true);
+
+export function writeMoney(bytes, money) {
+  if (!Number.isInteger(money) || money < 0 || money > MAX_MONEY) throw new SaveError('save.badValue');
+  return editProfile(bytes, (out, v) => v.setInt32(DATA + MONEY_AT, money, true));
 }
 
 /** The same for a car in GARAGE.DAT (that file carries no checksum). */
