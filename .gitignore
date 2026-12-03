@@ -1,0 +1,15 @@
+node_modules/
+dist/
+
+# Headless tools: compiled helpers, the memory snapshot of the game and reports stay local.
+tools/headless/bin/
+tools/headless/data/
+*.snapshot
+*.exe
+*.obj
+
+# Savegames never belong in the repository.
+*.backup
+*.zip
+*.zip.bak
+__pycache__/
