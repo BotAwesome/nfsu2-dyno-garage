@@ -4,8 +4,7 @@ import CareerPanel from './CareerPanel.jsx';
 import GarageSlots from './GarageSlots.jsx';
 import { Window } from './kit.jsx';
 import Glyph from './Glyph.jsx';
-
-const canPick = () => typeof window.showOpenFilePicker === 'function';
+import { pickSave } from './pickSave.js';
 
 /** The savegame screen: open a file, pick one of your cars, save it back. */
 export default function MyGarage({ game, garage }) {
@@ -14,15 +13,7 @@ export default function MyGarage({ game, garage }) {
   const [over, setOver] = useState(false);
   const { file, profile } = garage;
 
-  const choose = async () => {
-    if (!canPick()) return input.current.click();
-    try {
-      const [handle] = await window.showOpenFilePicker();
-      await garage.open(await handle.getFile(), handle);
-    } catch (error) {
-      if (error.name !== 'AbortError') garage.fail(error);
-    }
-  };
+  const choose = () => pickSave(garage, input.current);
 
   const drop = async (event) => {
     event.preventDefault();
@@ -63,6 +54,7 @@ export default function MyGarage({ game, garage }) {
               <p className="m-0 text-sm text-soft italic">
                 {t('garage.loaded', { file: file.save.fileName, n: num(profile.cars.length, 0) })}
                 {garage.unsaved && <span className="block text-amber">{t('garage.unsaved')}</span>}
+                <span className="block text-xs">{t('garage.kept')}</span>
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 {file.save.profiles.length > 1 && (

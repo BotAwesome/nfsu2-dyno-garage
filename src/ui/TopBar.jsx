@@ -3,12 +3,14 @@ import { LANGUAGES, UNITS } from '../i18n/index.js';
 import { useI18n } from '../i18n/react.js';
 import Logo from './Logo.jsx';
 import Modal, { autofocus } from './Modal.jsx';
+import Reminder from './Reminder.jsx';
 import SaveButton from './SaveButton.jsx';
 import { PHONE, useMedia } from './useMedia.js';
 import Glyph from './Glyph.jsx';
 
 const PAGE_NAMES = {
   tuning: ['tune', 'expert.tuning'],
+  planner: ['car', 'planner.title'],
   garage: ['editor', 'garage.title'],
   telemetry: ['telemetry', 'expert.telemetry'],
   testrun: ['flag', 'expert.testrun'],
@@ -91,6 +93,7 @@ export default function TopBar({ prefs, onPrefs, pages, page, garage }) {
         </Modal>
       )}
       <p className="m-0 w-full text-center text-sm text-lime italic empty:hidden" role="status">{garage.message && t(...garage.message)}</p>
+      {garage.reminder && <Reminder garage={garage} />}
     </header>
   );
 }

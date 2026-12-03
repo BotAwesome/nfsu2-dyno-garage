@@ -106,6 +106,7 @@ export function readRecord(bytes, offset, byHash) {
     uniques: Array.from({ length: 10 }, (_, i) => v.getUint32(body + BODY.uniques + i * 4, true)),
     parts,
     tunes: TUNE_MODES.map((_, i) => Array.from(bytes.subarray(body + BODY.tunes + i * TUNE_SIZE, body + BODY.tunes + (i + 1) * TUNE_SIZE))),
+    keys: Array.from({ length: KEY_COUNT }, (_, i) => v.getUint32(offset + HEAD + KEYS + i * 4, true)),
   };
 }
 
@@ -128,5 +129,9 @@ export function patchRecord(out, offset, car, changes) {
     if (tune.length !== TUNE_SIZE || tune.some((b) => !Number.isInteger(b) || b < 0 || b > 200)) throw new SaveError('save.badValue');
     out.set(tune, body + BODY.tunes + i * TUNE_SIZE);
   });
+  if (changes.keys) {
+    if (changes.keys.length !== KEY_COUNT || changes.keys.some((k) => !Number.isInteger(k) || k < 0 || k > 0xffffffff)) throw new SaveError('save.badValue');
+    changes.keys.forEach((key, i) => v.setUint32(body + KEYS + i * 4, key, true));
+  }
   if (Number.isFinite(changes.rating)) v.setFloat32(offset + 8, changes.rating, true);
 }

@@ -1,11 +1,16 @@
-// The opened savegame and the car being edited. Nothing here is stored or sent anywhere:
-// the file stays in memory until the player saves it.
-import { useState } from 'react';
+// The opened savegame and the car being edited. Nothing here is sent anywhere. The file is kept in this
+// browser, so a reload loses nothing, until the player closes it; the player's own file changes only on
+// saving.
+import { useEffect, useRef, useState } from 'react';
 import career from '../data/career.json';
 import stockCars from '../data/stockcars.json';
+import { forget, keep, recall } from '../keep.js';
 import { changesFor, editTunes, hasChanges, openCar, switchCarMode, withTunes } from '../save/garage.js';
-import { changeCar, exportSave, finishCareer, openSave, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../save/savefile.js';
+import { changeCar, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../save/savefile.js';
+import { packSession, unpackSession } from '../save/session.js';
 import { SaveError } from '../save/errors.js';
+
+const KEPT = 'savegame';
 
 const draftId = (path, key) => `${path}|${key}`;
 
@@ -34,8 +39,44 @@ export function useGarage(game) {
   const [edit, setEdit] = useState(null); // { path, config, car, tunes }
   const [drafts, setDrafts] = useState({});
   const [message, setMessage] = useState(null); // [key, vars]
+  const [restored, setRestored] = useState(false); // the savegame of last time was looked for
+  const [reminder, setReminder] = useState(null); // { fileName, fileTime } of a savegame taken up again
+  const writes = useRef(Promise.resolve());
 
-  const fail = (error) => setMessage(error instanceof SaveError ? [error.key, error.vars] : ['garage.failed', { msg: error.message }]);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const record = await recall(KEPT);
+      if (!record) return;
+      try {
+        const found = await unpackSession(record, carIds);
+        if (!alive) return;
+        // Edits of cars that are not in their slot any more are dropped.
+        const edits = Object.entries(found.drafts).map(([id, e]) => [id, carryOver(found.file.save, e)]).filter(([, e]) => e);
+        setFile((f) => f ?? found.file);
+        setReminder({ fileName: found.file.save.fileName, fileTime: found.file.fileTime });
+        setEdit((e) => e ?? (found.edit && carryOver(found.file.save, found.edit)));
+        setDrafts(Object.fromEntries(edits));
+      } catch {
+        await forget(KEPT);
+      }
+    })().finally(() => { if (alive) setRestored(true); });
+    return () => { alive = false; };
+  }, []);
+
+  // Puts the savegame away after every change, one write after the other.
+  useEffect(() => {
+    if (!restored) return undefined;
+    const timer = setTimeout(() => {
+      writes.current = writes.current
+        .then(async () => (file ? keep(KEPT, await packSession({ file, edit, drafts })) : forget(KEPT)))
+        .catch(() => {});
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [restored, file, edit, drafts]);
+
+  const problem = (error) => (error instanceof SaveError ? [error.key, error.vars] : ['garage.failed', { msg: error.message }]);
+  const fail = (error) => setMessage(problem(error));
 
   /** Keeps the edits of the current car while the player looks at something else. */
   const stash = () => {
@@ -50,16 +91,18 @@ export function useGarage(game) {
     try {
       const original = new Uint8Array(await blob.arrayBuffer());
       const save = await openSave(original, blob.name, carIds);
-      setFile({ save, saved: save, original, handle: save.type === 'profile' ? handle ?? null : null, disk: original, backedUp: false, profile: 0, dirty: false });
+      setFile({ save, saved: save, original, handle: save.type === 'profile' ? handle ?? null : null, disk: original, backedUp: false, fileTime: blob.lastModified, profile: 0, dirty: false });
       setEdit(null);
       setDrafts({});
       setMessage(null);
+      setReminder(null);
     } catch (error) {
       fail(error);
     }
   };
 
   const close = () => {
+    setReminder(null);
     setFile(null);
     setEdit(null);
     setDrafts({});
@@ -106,6 +149,7 @@ export function useGarage(game) {
   /**
    * Changes the garage or the career right away (in memory). `run` gets the savegame and answers
    * the changed one; `done` is the message, `open` the key of a car to start tuning afterwards.
+   * Answers null, or the message of what went wrong.
    */
   const act = (run, done, open) => {
     try {
@@ -128,8 +172,10 @@ export function useGarage(game) {
       setDrafts(kept);
       setFile((f) => ({ ...f, save, dirty: true }));
       setMessage(done);
+      return null;
     } catch (error) {
       fail(error);
+      return problem(error);
     }
   };
 
@@ -141,6 +187,12 @@ export function useGarage(game) {
     showShops: (done) => act((save, path) => revealShops(save, path, career, carIds), done),
     finishCareer: (done) => act((save, path) => finishCareer(save, path, career, carIds), done),
     relink: (done) => act((save, path) => relinkGarage(save, path, carIds), done),
+    /** Writes a planned car: onto a saved car, or as a new car into a free slot ({ group, slot, carId }). */
+    putLook: (target, keys, options, done) => {
+      const added = !target.key;
+      const to = added ? { ...target, stock: stockCars[target.carId] } : target;
+      return act((save, path) => putLook(save, path, to, keys, options, carIds), done, added ? `${target.group}:${target.slot}` : undefined);
+    },
   };
 
   /** Forgets everything changed since the savegame was opened or last written. */
@@ -166,6 +218,9 @@ export function useGarage(game) {
       const { fileName } = save;
       let { disk, backedUp } = file;
       if (how === 'write') {
+        // After a reload the browser asks again before the file may be written.
+        const access = await file.handle.requestPermission?.({ mode: 'readwrite' });
+        if (access && access !== 'granted') throw new SaveError('garage.noAccess');
         const onDisk = new Uint8Array(await (await file.handle.getFile()).arrayBuffer());
         if (!sameBytes(onDisk, disk)) throw new SaveError('garage.changedOnDisk');
         const writable = await file.handle.createWritable();
@@ -197,7 +252,7 @@ export function useGarage(game) {
     file, profile, edit, datasetName, message, drafts: changes, career,
     unsaved: !!file && (file.dirty || Object.keys(changes).length > 0),
     draftKey: (car) => draftId(profile.path, car.key),
-    open, close, selectProfile, pick, leave, revert, update, switchMode, setTunes, carTunes, discard, store, fail,
+    reminder, dismissReminder: () => setReminder(null), open, close, selectProfile, pick, leave, revert, update, switchMode, setTunes, carTunes, discard, store, fail,
     ...garageActions,
   };
 }

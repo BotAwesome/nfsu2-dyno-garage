@@ -16,6 +16,8 @@ import DynoGraph from './ui/DynoGraph.jsx';
 import DynoResults from './ui/DynoResults.jsx';
 import ModeBar from './ui/ModeBar.jsx';
 import MyGarage from './ui/MyGarage.jsx';
+import Planner from './ui/planner/Planner.jsx';
+import { usePlanner } from './ui/planner/usePlanner.js';
 import CarData from './ui/expert/CarData.jsx';
 import Compare from './ui/expert/Compare.jsx';
 import Setups from './ui/expert/Setups.jsx';
@@ -34,8 +36,8 @@ import { usePlayback } from './ui/usePlayback.js';
 import Glyph from './ui/Glyph.jsx';
 
 const PAGES = {
-  simple: ['tuning', 'garage'],
-  expert: ['tuning', 'garage', 'telemetry', 'testrun', 'car', 'setups'],
+  simple: ['tuning', 'planner', 'garage'],
+  expert: ['tuning', 'planner', 'garage', 'telemetry', 'testrun', 'car', 'setups'],
 };
 
 function Garage({ prefs, onPrefs }) {
@@ -51,6 +53,7 @@ function Garage({ prefs, onPrefs }) {
   const [dock, setDock] = useState(null); // bottom of a phone screen, for the main buttons
   const phone = useMedia(PHONE);
   const garage = useGarage(game);
+  const planner = usePlanner(garage);
   // While a car from the savegame is edited it replaces the free setup, which stays untouched.
   const editing = garage.edit;
   const config = editing ? editing.config : store.current;
@@ -234,18 +237,22 @@ function Garage({ prefs, onPrefs }) {
 
   const content = {
     tuning: () => tuning,
+    planner: () => <Planner game={game} garage={garage} state={planner} />,
     garage: () => <div className={garage.file ? 'grid' : 'mx-auto grid w-full max-w-3xl'}><MyGarage game={game} garage={garage} /></div>,
     telemetry: () => <Telemetry analysis={analysis} />,
     testrun: () => <TestRun analysis={analysis} runs={testRuns} onRuns={setTestRuns} />,
     car: () => <CarData game={game} config={config} editing={!!editing} onChange={change} />,
     setups: () => <Setups game={game} config={config} setups={store.setups} stored={stored} onLoad={load} onImport={importAll} onDelete={remove} />,
   };
-  const beside = page !== 'garage';
+  // The garage and the planner choose their own car.
+  const beside = page !== 'garage' && page !== 'planner';
+  // The planner fills the window instead of growing below it (planner.css).
+  const fit = page === 'planner';
 
   return (
-    <div className="page mx-auto max-w-[120rem]">
+    <div className={`page mx-auto max-w-[120rem] ${fit ? 'page-fit' : ''}`}>
       <TopBar prefs={prefs} onPrefs={onPrefs} pages={pages} page={page} garage={garage} />
-      <div className={`mt-3 grid grid-cols-1 items-start gap-3 ${beside ? 'xl:grid-cols-[20rem_minmax(0,1fr)] min-[112rem]:grid-cols-[22rem_minmax(0,1fr)]' : ''}`}>
+      <div className={`page-body mt-3 grid grid-cols-1 items-start gap-3 ${beside ? 'xl:grid-cols-[20rem_minmax(0,1fr)] min-[112rem]:grid-cols-[22rem_minmax(0,1fr)]' : ''}`}>
         {beside && (
           <div className="side">
             <CarSelect game={game} config={config} fromSave={!!editing} onChange={change} onCar={switchCar} />
@@ -256,7 +263,7 @@ function Garage({ prefs, onPrefs }) {
           {content[page]()}
         </main>
       </div>
-      <footer className="px-2 py-4 text-center text-xs text-soft italic">{t('footer.source')}</footer>
+      {!fit && <footer className="px-2 py-4 text-center text-xs text-soft italic">{t('footer.source')}</footer>}
       {/* Outside every window: their blur would hold a fixed bar inside them. */}
       {phone && page === 'tuning' && <div className="dock" ref={setDock} />}
       <Welcome />

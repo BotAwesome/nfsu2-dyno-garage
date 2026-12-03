@@ -107,6 +107,19 @@ export function changeCar(save, path, car, changes, carIds) {
 export const putStockCar = (save, path, { group, slot }, carId, stock, carIds) =>
   apply(save, path, (files) => putCar(files, group, slot, carId, stock), carIds);
 
+/**
+ * Gives a saved car a planned look (its 170 part keys); with `unlock` its parts also count as bought.
+ * `target` is a car of the save, or { group, slot, carId, stock } to put a new car into that slot first.
+ */
+export function putLook(save, path, target, keys, { unlock = false } = {}, carIds) {
+  let next = save;
+  if (target.stock) next = putStockCar(next, path, target, target.carId, target.stock, carIds);
+  const car = next.profiles.find((p) => p.path === path).cars.find((c) => c.key === `${target.group}:${target.slot}`);
+  if (!car) throw new SaveError('save.noCar');
+  next = changeCar(next, path, car, { keys }, carIds);
+  return unlock && car.group !== 'myCars' ? unlockParts(next, path, [car], carIds) : next;
+}
+
 export const removeCar = (save, path, { group, slot }, carIds) => apply(save, path, (files) => dropCar(files, group, slot), carIds);
 
 /** Marks all parts as bought for the cars in the given slots ({ group, slot }). */

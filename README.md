@@ -11,15 +11,16 @@ built on the values and the calculations of the game itself.
 
 **Nothing to install, nothing uploaded.** Your savegame never leaves your computer.
 
-[![Play in the browser](https://img.shields.io/badge/play-in%20the%20browser-6cc21f)](https://botawesome.github.io/nfsu2-dyno-garage/)
+[![Open in the browser](https://img.shields.io/badge/open-in%20the%20browser-6cc21f)](https://botawesome.github.io/nfsu2-dyno-garage/)
 [![License: Unlicense](https://img.shields.io/badge/license-Unlicense-1a1c19)](LICENSE)
 ![One HTML file](https://img.shields.io/badge/offline-one%20HTML%20file-2b2b2b)
 ![Desktop and phone](https://img.shields.io/badge/desktop-%2B%20phone-2b2b2b)
 ![8 languages](https://img.shields.io/badge/languages-8-2b2b2b)
 
-[**Play now**](https://botawesome.github.io/nfsu2-dyno-garage/) ·
+[**Open the tool**](https://botawesome.github.io/nfsu2-dyno-garage/) ·
 [Screenshots](#screenshots) ·
 [Savegame editor](#savegames) ·
+[Car planner](#planner) ·
 [Build from source](#build-from-source)
 
 <img src="docs/screenshots/desktop-tuning.jpg" alt="Tuning page: car, dyno graph, results and quick tuning sliders">
@@ -157,7 +158,9 @@ Close the game before replacing a profile.
 | **Show shops on the map** | only the shops your career has already earned. |
 | **Complete the career** | every race and photo goal counts as won, the story ends, shops, parts and dealer cars open. |
 
-Everything happens in memory until you save; **Discard all changes** takes it back. Only what you changed is written: the checksums are renewed and every other byte stays.
+Your file changes only when you save; **Discard all changes** takes it back. Only what you changed is written: the checksums are renewed and every other byte stays.
+
+The opened savegame, with its unsaved changes, is kept in your browser, so a reload loses nothing. A note then reminds you to load the newest one if you have played since; **Close savegame** removes the copy.
 
 <details>
 <summary><b>Details on nfsu2.xyz backups and what is written</b></summary>
@@ -167,6 +170,30 @@ Everything happens in memory until you save; **Discard all changes** takes it ba
 - A ZIP is calculated with the original 2004 data, a PC profile with the data of the installation the tool was built from (switch in the expert view under *Car & Parts*).
 
 </details>
+
+<a name="planner"></a>
+## Car planner
+
+Build the look of a car before you buy it: body kits and widebody, spoiler, mirrors, lamps, exhaust,
+rims and brakes, the game's paints, four vinyl layers with three colours each, decals, neon, HUD and
+audio – only the parts and colours the game offers for that car.
+
+- **In 3D with your own game.** Press **Show in 3D: choose game folder** to see the car, a picture of
+  every part and the decals. The models are read on your computer, nothing is uploaded, and this
+  repository contains none of them. Without the folder you see the car's picture and choose by name.
+  Audio, HUD, engine looks and some extras are saved but not drawn on the car. Chrome and Edge remember
+  the folder.
+- **Shuffle:** a random look for the whole car or just the open category; **Undo** takes it back.
+- **Plans** are kept in your browser, with undo, and a look can be carried over to another car as far as
+  its parts exist there.
+- **Share** a design as a small JSON file or text, with a name and your name as author. It holds the car
+  and the chosen parts, nothing else of your savegame; loading one only accepts parts the game offers
+  for that car.
+- **Into your savegame:** onto one of your cars, or as a new car into a free slot; optionally all parts of
+  that car are marked as bought. The file changes only when you press **Save**.
+- The planner fills the window: only the list of choices scrolls.
+
+Edited cars may break the rules of an online service; use planned cars in your own game.
 
 <a name="accuracy"></a>
 <img src="docs/readme/banner-accuracy.svg" width="100%" alt="Checked against the game">
@@ -194,7 +221,8 @@ The calculations follow the game and are compared with it automatically, value b
   - 20 optimized cars: the listed button presses, replayed against the game, give exactly the predicted slider positions.
 - Savegames: opening and saving an unchanged car writes nothing; optimized cars written into a copy of a real profile give the same times and top speed in the game's calculation (12 of 12).
 - Garage and career, as the game reads them: new stock cars match the dealer's for all 31 cars; 40 randomly edited garages (480 changes) load and are saved again byte for byte; a completed career counts as 100 % and opens all 258 shop levels; an unlocked car has all 128 performance parts marked as bought.
-- **Not checked:** body parts and vinyls of an unlocked car in the shop, loading a changed savegame in the running game or on nfsu2.xyz, and pressing a listed sequence by hand in the running game.
+- Car planner: 124 planned cars with 10756 random choices, written into artificial profiles, are loaded by the game's own loader without a difference.
+- **Not checked:** body parts and vinyls of an unlocked car in the shop, how a planned car looks in the running game, loading a changed savegame in the running game or on nfsu2.xyz, and pressing a listed sequence by hand in the running game.
 - **Open:** that game screenshot shows 0-60 in 2.39 s and 0-100 in 5.99 s, the app gives 2.96 s and 7.56 s for all level 3 packages. The setup behind the picture is unknown.
 
 </details>
@@ -245,6 +273,7 @@ npm run dev
 | `npm run build` | writes `dist/index.html`, the whole tool in one file | |
 | `npm run deploy` | tests, builds and publishes the page | push access |
 | `npm run extract` | reads the game data again from the parent game folder | the game |
+| `npm run extract:planner` | reads the part lists of the car planner (names, colours, slots) | the unmodified game |
 | `npm run game:verify` | compares the results with the game | a local snapshot of the game |
 | `npm run game:stock` | reads dealer cars and career tables | a local snapshot of the game |
 | `npm run game:render` | renders the car pictures from the installed game | the game, Python with numpy and Pillow |
@@ -258,10 +287,11 @@ To add a language, copy `src/i18n/en.js` to `src/i18n/<code>.js`, translate the 
 |---|---|
 | `src/physics/` | packages, dyno, results, sliders, tuning menu, driving model, optimizer |
 | `src/save/` | savegame, garage, career and ZIP reading and writing |
+| `src/planner/` | the car planner: choices per car, colours, and the 3D view of the player's own game files |
 | `src/ui/` | the interface, with its own symbols (`Glyph.jsx`) and logo (`Logo.jsx`) |
 | `src/ui/expert/` | expert view |
 | `src/i18n/` | languages and units |
-| `src/data/` | car, stock car and career values read from the game |
+| `src/data/` | car, stock car, career and part list values read from the game |
 | `src/assets/cars/` | rendered car pictures |
 | `tools/extract_cars.py` | reads the car data of an installed game into `src/data/game.json` |
 | `tools/headless/` | compares with the game without opening it |
