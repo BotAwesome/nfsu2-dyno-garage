@@ -98,3 +98,8 @@ src/i18n/                 languages and units
 src/ui/                   simple view
 src/ui/expert/            expert view
 ```
+
+## License
+
+The code of this tool is released into the public domain ([Unlicense](LICENSE)): use, change and share it however you like, no credit needed.
+This does not cover *Need for Speed Underground 2* itself: the game, its name and the car values read from its files (`src/data/game.json`) belong to their owners.
