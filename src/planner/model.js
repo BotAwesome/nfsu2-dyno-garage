@@ -21,6 +21,10 @@ export const DECAL_PLACES = [
   { id: 'quarterRight', layout: 58, cls: 43, first: 145, wide: { layout: 62, cls: 47 } },
 ];
 
+const span = (first, count) => Array.from({ length: count }, (_, i) => first + i);
+/** Eight positions on each of the seven places. */
+const DECAL_SLOTS = span(97, 8 * DECAL_PLACES.length);
+
 const part = (id, slots, source, extra) => ({ id, slots: [slots].flat(), source, ...extra });
 const own = (cls) => ({ own: cls });
 const mixed = (cls, shared) => ({ own: cls, shared });
@@ -96,11 +100,10 @@ const CATEGORIES = [
 ];
 const AUDIO_CLASSES = [61, 61, 62, 62, 63, 63, 61, 61, 61, 61, 62, 62];
 
-const span = (first, count) => Array.from({ length: count }, (_, i) => first + i);
 /** The slots a look consists of; the rest of a record belongs to the car it is on. */
 export const LOOK_SLOTS = [...new Set([
   ...CATEGORIES.flatMap((c) => c.items.flatMap((i) => i.slots)), ...DOORS,
-  ...span(35, AUDIO_CLASSES.length), ...span(52, 11), ...span(64, LAYERS), ...span(77, 4 * LAYERS), ...span(97, 56),
+  ...span(35, AUDIO_CLASSES.length), ...span(52, 11), ...span(64, LAYERS), ...span(77, 4 * LAYERS), ...DECAL_SLOTS,
 ])].sort((a, b) => a - b);
 
 const VINYL_GROUPS = [
@@ -272,6 +275,14 @@ export function openPlanner(data, stock, carId) {
     return next;
   }
 
+  /** Whether any decal position holds a decal, and the keys with all of them empty; layouts stay. */
+  const hasDecals = (keys) => DECAL_SLOTS.some((slot) => keys[slot] !== 0);
+  const clearDecals = (keys) => {
+    const next = [...keys];
+    for (const slot of DECAL_SLOTS) next[slot] = 0;
+    return next;
+  };
+
   /** Every item that is on the car right now, including the decal places that depend on other choices. */
   const allItems = (keys) => [
     ...[...items.values()],
@@ -304,7 +315,7 @@ export function openPlanner(data, stock, carId) {
     return found.has(key);
   }
 
-  return { carId, stock: base, categories, item: (id) => items.get(id), options, current, choose, decalPlace, kitOf, swapLayers, allItems, changes, allows };
+  return { carId, stock: base, categories, item: (id) => items.get(id), options, current, choose, decalPlace, kitOf, swapLayers, hasDecals, clearDecals, allItems, changes, allows };
 }
 
 /**

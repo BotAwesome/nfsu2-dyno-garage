@@ -46,3 +46,12 @@ export function applyDesign(car, look) {
   for (const slot of LOOK_SLOTS) next[slot] = look[slot];
   return next;
 }
+
+/**
+ * What a look puts into a garage slot ({ group, slot, car }): a car of the same model gets the look and
+ * keeps everything else; an empty slot or another model gets a new car, built on the dealer's keys.
+ */
+export function intoSlot(slot, carId, stockKeys, look) {
+  if (slot.car?.carId === carId) return { target: slot.car, keys: applyDesign(slot.car.keys, look) };
+  return { target: { group: slot.group, slot: slot.slot, carId }, keys: applyDesign(stockKeys, look) };
+}

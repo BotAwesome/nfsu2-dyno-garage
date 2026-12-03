@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import en from '../src/i18n/en.js';
-import { applyDesign, readDesign, writeDesign } from '../src/planner/design.js';
+import { applyDesign, intoSlot, readDesign, writeDesign } from '../src/planner/design.js';
 import { DECAL_PLACES, LOOK_SLOTS, openPlanner, SLOT_COUNT, transfer } from '../src/planner/model.js';
 import { randomLook } from '../src/planner/random.js';
 import { openSave, putLook } from '../src/save/savefile.js';
@@ -154,6 +154,46 @@ test('writing a look changes only the keys of that car', async () => {
   const added = putLook(next, 'TESTER', { group: 'myCars', slot: 3, carId: 'SUPRA', stock: stock.SUPRA }, stock.SUPRA.keys, { unlock: true }, cars);
   assert.equal(added.profiles[0].cars.find((c) => c.key === 'myCars:3').carId, 'SUPRA');
   assert.throws(() => putLook(next, 'TESTER', written, keys.slice(1), {}, cars), { key: 'save.badValue' });
+});
+
+test('a garage slot gets the look: onto the same model, else onto a new car', async () => {
+  const bytes = makeProfile([{ group: 'career', slot: 0, carId: 'MIATA' }, { group: 'myCars', slot: 1, carId: '240SX' }]);
+  const save = await openSave(bytes, 'TESTER', cars);
+  const slot = (from, key) => from.profiles[0].slots.find((s) => s.key === key);
+  const planner = openPlanner(data, stock, 'MIATA');
+  const paint = planner.item('paint');
+  const keys = planner.choose(paint, planner.stock, planner.options(paint)[3].key);
+  // A slot of the record that is no part of a look: the car keeps it, a new car has the dealer's.
+  const other = 23;
+  const marked = [...keys];
+  marked[other] = 12345;
+
+  const same = intoSlot(slot(save, 'career:0'), 'MIATA', planner.stock, marked);
+  assert.equal(same.target.key, 'career:0');
+  assert.equal(same.keys[other], slot(save, 'career:0').car.keys[other]);
+  assert.equal(same.keys[paint.slots[0]], keys[paint.slots[0]]);
+
+  for (const key of ['myCars:1', 'myCars:4', 'career:2']) {
+    const fresh = intoSlot(slot(save, key), 'MIATA', planner.stock, marked);
+    assert.equal(fresh.target.key, undefined);
+    assert.equal(fresh.keys[other], planner.stock[other]);
+    const next = putLook(save, 'TESTER', { ...fresh.target, stock: stock.MIATA }, fresh.keys, {}, cars);
+    assert.equal(slot(next, key).car.carId, 'MIATA');
+    assert.deepEqual(slot(next, key).car.keys, fresh.keys);
+    assert.deepEqual(slot(next, 'career:0').car.keys, slot(save, 'career:0').car.keys);
+  }
+});
+
+test('decals can all be taken off at once; everything else stays', () => {
+  const planner = openPlanner(data, stock, 'MIATA');
+  assert.equal(planner.hasDecals(planner.stock), false);
+  const keys = randomLook(planner, planner.stock, undefined, () => 0.4);
+  const spot = planner.decalPlace(DECAL_PLACES[3], keys).positions[0];
+  const worn = planner.choose(spot, keys, planner.options(spot)[1].key);
+  assert.equal(planner.hasDecals(worn), true);
+  const bare = planner.clearDecals(worn);
+  assert.equal(planner.hasDecals(bare), false);
+  assert.ok(bare.every((k, i) => (i >= 97 && i < 153 ? k === 0 : k === worn[i])));
 });
 
 test('every category, item and kind of choice has a name', () => {

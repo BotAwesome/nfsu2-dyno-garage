@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import planners from '../../data/planner.json';
 import stock from '../../data/stockcars.json';
-import { applyDesign, readDesign, writeDesign } from '../../planner/design.js';
+import { applyDesign, intoSlot, readDesign, writeDesign } from '../../planner/design.js';
 import { forgetFolder, fromFiles, fromHandle, granted, recallFolder, rememberFolder } from '../../planner/game/files.js';
 import { openPlanner, SLOT_COUNT, transfer } from '../../planner/model.js';
 import { randomLook } from '../../planner/random.js';
@@ -63,6 +63,7 @@ export function usePlanner(garage) {
   const [itemIds, setItemIds] = useState({});
   const [notice, setNotice] = useState(null); // [key, vars]
   const [thrown, setThrown] = useState(0); // random looks so far: the lists start over after each
+  const [offerSave, setOfferSave] = useState(false); // ask for a savegame after the folder was chosen
 
   useEffect(() => {
     try {
@@ -169,26 +170,28 @@ export function usePlanner(garage) {
     setThrown((n) => n + 1);
   };
 
-  const write = (target, unlock) => {
-    const failed = garage.putLook(target ?? car, keys, { unlock }, ['planner.written']);
+  /** Writes the look into a slot of the savegame's garage; `done` is the garage's message about it. */
+  const write = (slot, unlock, done) => {
+    const put = intoSlot(slot, carId, planner.stock, keys);
+    const failed = garage.putLook(put.target, put.keys, { unlock }, done);
     if (failed) return setNotice(failed);
-    if (target) {
-      // From now on the car in its slot is the one being planned.
-      setSaved({ path: garage.profile.path, key: `${target.group}:${target.slot}` });
-    }
-    setSavedDrafts((all) => {
-      const next = { ...all };
-      delete next[id];
-      return next;
-    });
+    const { path } = garage.profile;
+    // Older unwritten looks and undo steps of what was in that slot would cover the new look.
+    const stale = (entry) => entry.startsWith(`${path}|${slot.key}|`);
+    setSavedDrafts((all) => Object.fromEntries(Object.entries(all).filter(([entry]) => !stale(entry) && !(car?.key === slot.key && entry === id))));
+    if (car?.key !== slot.key) setHistory((all) => Object.fromEntries(Object.entries(all).filter(([entry]) => !stale(entry))));
+    // From now on the car in that slot is the one being planned.
+    setSaved({ path, key: slot.key });
     // The garage's own message under the top bar says that it worked.
     setNotice(null);
   };
 
+  /** Opens the folder the player just chose; without a savegame the next thing to ask for is one. */
   const openFolder = async (make, handle) => {
     try {
       setFolder(await make());
       setFolderError(false);
+      if (!garage.file) setOfferSave(true);
       if (handle) {
         rememberFolder(handle);
         setRemembered(handle);
@@ -219,6 +222,12 @@ export function usePlanner(garage) {
     data: planners, planner, carId, keys, original, setKeys, undo, redo,
     canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,
     car, saveCars, slots: garage.profile?.slots ?? [], pickCar, write,
+    offerSave: offerSave && !garage.file,
+    /** Ends the question for a savegame; `loaded` says that one was opened through it. */
+    endOffer: (loaded) => {
+      setOfferSave(false);
+      if (loaded) setNotice(['planner.saveLoaded']);
+    },
     plans: state.plans, savePlan, deletePlan, loadPlan, copyTo, exportDesign, importDesign, author: state.author, setAuthor, randomize, thrown,
     folder, remembered, folderError, pickFolder, reconnect, closeFolder,
     pickFiles: (files) => openFolder(() => fromFiles(files)),

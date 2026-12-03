@@ -7,8 +7,10 @@ import { Window } from '../kit.jsx';
 import { carName } from '../names.js';
 import { slotName } from '../slotName.js';
 import Picker from './Picker.jsx';
-import { changedItems, Changes, Plans, ToSave } from './PlanBar.jsx';
+import { changedItems, Changes, Plans } from './PlanBar.jsx';
+import SaveOffer from './SaveOffer.jsx';
 import Stage from './Stage.jsx';
+import ToSave from './ToSave.jsx';
 import { createThumbs } from './thumbs.js';
 import './planner.css';
 
@@ -154,7 +156,7 @@ export default function Planner({ game, garage, state }) {
           {/* The only part of the page that scrolls; another category starts at its top. */}
           <div className="plan-scroll" key={panel ?? found.id}>
             {panel === 'plans' && <Plans state={state} game={game} />}
-            {panel === 'save' && <ToSave state={state} garage={garage} />}
+            {panel === 'save' && <ToSave state={state} game={game} garage={garage} />}
             {panel === 'changes' && <Changes state={state} onShow={show} />}
             {!panel && (
               <Picker
@@ -172,6 +174,7 @@ export default function Planner({ game, garage, state }) {
           </div>
         </Window>
       </div>
+      {state.offerSave && <SaveOffer garage={garage} onEnd={state.endOffer} />}
     </div>
   );
 }

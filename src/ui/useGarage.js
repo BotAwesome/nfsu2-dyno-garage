@@ -9,19 +9,13 @@ import { changesFor, editTunes, hasChanges, openCar, switchCarMode, withTunes } 
 import { changeCar, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../save/savefile.js';
 import { packSession, unpackSession } from '../save/session.js';
 import { SaveError } from '../save/errors.js';
+import { download } from './download.js';
 
 const KEPT = 'savegame';
 
 const draftId = (path, key) => `${path}|${key}`;
 
-function download(bytes, fileName) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+const downloadBytes = (bytes, fileName) => download(new Blob([bytes], { type: 'application/octet-stream' }), fileName);
 
 const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
@@ -87,6 +81,7 @@ export function useGarage(game) {
     setEdit(null);
   };
 
+  /** Answers whether the file could be opened. */
   const open = async (blob, handle) => {
     try {
       const original = new Uint8Array(await blob.arrayBuffer());
@@ -96,8 +91,10 @@ export function useGarage(game) {
       setDrafts({});
       setMessage(null);
       setReminder(null);
+      return true;
     } catch (error) {
       fail(error);
+      return false;
     }
   };
 
@@ -224,14 +221,14 @@ export function useGarage(game) {
         const onDisk = new Uint8Array(await (await file.handle.getFile()).arrayBuffer());
         if (!sameBytes(onDisk, disk)) throw new SaveError('garage.changedOnDisk');
         const writable = await file.handle.createWritable();
-        if (!backedUp) download(file.original, `${fileName}.backup`);
+        if (!backedUp) downloadBytes(file.original, `${fileName}.backup`);
         await writable.write(bytes);
         await writable.close();
         disk = bytes;
         backedUp = true;
         setMessage(['garage.written', { file: fileName, backup: `${fileName}.backup` }]);
       } else {
-        download(bytes, fileName);
+        downloadBytes(bytes, fileName);
         setMessage([save.type === 'zip' ? 'garage.downloadedZip' : 'garage.downloaded', { file: fileName }]);
       }
       setFile((f) => ({ ...f, save, saved: save, disk, backedUp, dirty: false }));

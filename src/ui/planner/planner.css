@@ -30,10 +30,28 @@
 .stage-button { min-height: 2.25rem; padding: 0.2rem 0.75rem; border: 2px solid rgb(185 189 182 / 0.45); border-radius: 99px; background: rgb(0 0 0 / 0.65); color: inherit; font: italic 600 0.85rem/1.2 var(--font-game); cursor: pointer; }
 .stage-button:hover { border-color: var(--color-lime); }
 .stage-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+/* Taking the picture of the car along. */
+.stage-tools { position: absolute; inset: 0.5rem 0.5rem auto auto; display: flex; gap: 0.3rem; }
+.stage-tools .stage-button { display: inline-flex; align-items: center; gap: 0.35em; }
+.stage-tools .stage-button:disabled { opacity: 0.45; cursor: default; }
+.stage-tools ~ .stage-busy { top: 3.25rem; }
 .stage-still { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 0.5rem; padding: 0.75rem; min-height: 0; }
 .stage-still > img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .stage-offer { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4rem; text-align: center; }
 .stage-note { width: 100%; margin: 0; font-size: 0.8rem; font-style: italic; color: var(--color-soft); text-shadow: 0 1px 3px #000; }
+
+/* The garage slots to put the look into: cards like the parts, with the button in reach below them. */
+.slot-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.slot-group legend { padding: 0; margin-bottom: 0.3rem; }
+.picks-slots { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
+.picks-slots .pick { contain-intrinsic-size: auto 7rem; }
+.pick:has(:disabled) { opacity: 0.5; cursor: default; }
+.slot-picture { display: grid; place-items: center; }
+.slot-picture > img { object-fit: contain; }
+.slot-picture .glyph { width: 1.6rem; height: 1.6rem; color: var(--color-soft); }
+.slot-action { display: grid; gap: 0.4rem; padding: 0.5rem 0.6rem; border: 2px solid rgb(185 189 182 / 0.35); border-radius: 12px; background: var(--color-ink); }
+.slot-check { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.875rem; font-style: italic; cursor: pointer; }
+.slot-check input { margin-top: 0.25rem; accent-color: var(--color-lime); }
 
 .changes, .plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
 .changes li, .plans li { display: flex; align-items: center; gap: 0.35rem; }
@@ -61,6 +79,12 @@
 .item-chip[data-changed] .item-name::after { content: " ●"; color: var(--color-amber); }
 .item-name { font: italic 600 0.9rem/1.2 var(--font-game); overflow-wrap: anywhere; }
 .item-value { display: flex; align-items: center; gap: 0.3rem; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.75rem; color: var(--color-soft); font-style: italic; }
+/* A filled decal position is emptied right on its chip. */
+.spot { position: relative; display: grid; min-width: 0; }
+.spot:has(.spot-clear) .item-chip { padding-right: 2.1rem; }
+.spot-clear { position: absolute; inset: 0.25rem 0.25rem auto auto; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.55); color: inherit; cursor: pointer; }
+.spot-clear:hover { background: var(--color-lime); color: #14200a; }
+.spot-clear:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 .dot { display: inline-block; flex: none; width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.55); background: var(--colour, transparent); }
 
 .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.45rem; }
@@ -119,6 +143,11 @@
   .page-fit .stage { height: 100%; }
   .page-fit .plan-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 }
+/* Where the list is tall enough, the button stays at its lower edge; cards in focus scroll clear of it. */
+@media (width >= 48rem) and (min-height: 42rem) {
+  .page-fit .slot-action { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -10px 18px -8px rgb(0 0 0 / 0.8); }
+  .page-fit .plan-scroll:has(.slot-action) { scroll-padding-bottom: 12rem; }
+}
 @media (width >= 56rem) and (width < 80rem) and (min-height: 32rem) {
   .page-fit .planner { grid-template-rows: auto auto minmax(0, 1fr); }
 }
@@ -146,6 +175,10 @@
   .stage-views { inset: auto 0.25rem 0.25rem auto; gap: 0.2rem; }
   .stage-views .stage-button:not(:last-child) { display: none; }
   .stage-button { min-height: 1.75rem; padding: 0.1rem 0.4rem; font-size: 0.7rem; }
+  .stage-tools { inset: 0.25rem 0.25rem auto auto; gap: 0.2rem; }
+  .stage-tools .stage-button { justify-content: center; min-width: 2.25rem; }
+  .stage-tools .stage-button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stage-tools ~ .stage-busy { top: 2.25rem; font-size: 0.7rem; }
   .stage-still { gap: 0.25rem; padding: 0.4rem; }
   .stage-offer { gap: 0.25rem; }
   .stage-offer .gbtn { min-height: 2.25rem; padding-block: 0.2rem; font-size: 0.75rem; }

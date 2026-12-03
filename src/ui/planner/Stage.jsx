@@ -3,8 +3,10 @@ import { useI18n } from '../../i18n/react.js';
 import { canPickFolder } from '../../planner/game/files.js';
 import { bounds, createView } from '../../planner/game/view.js';
 import { groupLook, lookOf } from '../../planner/look.js';
+import { download } from '../download.js';
 import Glyph from '../Glyph.jsx';
 import { carPicture } from '../pictures.js';
+import { onBackdrop, SHOT_SIZE } from './shot.js';
 
 /** Camera places: azimuth, elevation, distance, point looked at. x forward, y left, z up. */
 const SHOTS = {
@@ -36,6 +38,8 @@ const PRESETS = [['hero', 'planner.view.angle'], ['front', 'planner.view.front']
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const canCopyPictures = () => typeof window.ClipboardItem === 'function' && !!navigator.clipboard?.write;
+
 function Car3d({ car3d, planner, keys, focus, shot, onFail }) {
   const { t } = useI18n();
   const canvas = useRef(null);
@@ -43,8 +47,40 @@ function Car3d({ car3d, planner, keys, focus, shot, onFail }) {
   const look = useRef(null);
   const tween = useRef(0);
   const [busy, setBusy] = useState(true);
+  const [said, setSaid] = useState(null); // what became of the last picture
 
   const draw = () => view.current?.render((group) => groupLook(look.current, group));
+  useEffect(() => {
+    if (!said) return undefined;
+    const timer = setTimeout(() => setSaid(null), 4000);
+    return () => clearTimeout(timer);
+  }, [said]);
+
+  /** The car as it stands, as a file of the asked kind. */
+  const picture = (type, quality) => new Promise((resolve, reject) => {
+    view.current.render((group) => groupLook(look.current, group), SHOT_SIZE);
+    const flat = onBackdrop(canvas.current);
+    draw();
+    flat.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(type))), type, quality);
+  });
+  const copy = async () => {
+    try {
+      // The clipboard takes the promise, so nothing is awaited between the click and the call.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture('image/png') })]);
+      setSaid('planner.imageCopied');
+    } catch {
+      setSaid('planner.imageFailed');
+    }
+  };
+  const save = async () => {
+    try {
+      const blob = await picture('image/webp', 0.92);
+      // A browser that cannot write WebP hands out PNG.
+      download(blob, `dyno-garage-${planner.carId}.${blob.type.split('/')[1]}`);
+    } catch {
+      setSaid('planner.imageFailed');
+    }
+  };
 
   useEffect(() => {
     try {
@@ -153,7 +189,12 @@ function Car3d({ car3d, planner, keys, focus, shot, onFail }) {
         onPointerMove={onPointerMove}
         onKeyDown={onKeyDown}
       />
+      <div className="stage-tools">
+        {canCopyPictures() && <button type="button" className="stage-button" disabled={busy} title={t('planner.copyImage')} onClick={copy}><Glyph name="copy" /> <span>{t('planner.copyImage')}</span></button>}
+        <button type="button" className="stage-button" disabled={busy} title={t('planner.saveImage')} onClick={save}><Glyph name="save" /> <span>{t('planner.saveImage')}</span></button>
+      </div>
       {busy && <p className="stage-busy" role="status">{t('planner.loading')}</p>}
+      {said && !busy && <p className="stage-busy" role="status">{t(said)}</p>}
     </>
   );
 }

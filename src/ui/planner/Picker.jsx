@@ -115,6 +115,11 @@ function Decals({ planner, keys, original, thumbs, itemId, onItem, onKeys }) {
   const { layout, positions } = planner.decalPlace(place, keys);
   const layouts = planner.options(layout);
   const item = spot === 'layout' ? layout : positions[Math.min(Number(spot), positions.length - 1)] ?? layout;
+  const empty = (p, button) => {
+    // The cross goes away with the decal: its slot keeps the keyboard.
+    button.parentElement.querySelector('input').focus();
+    onKeys(planner.choose(p, keys, 0));
+  };
 
   return (
     <div className="grid gap-3">
@@ -122,8 +127,16 @@ function Decals({ planner, keys, original, thumbs, itemId, onItem, onKeys }) {
       <Filters name="planner-place" label={t('planner.category.decals')} value={place.id} onChange={onItem} values={DECAL_PLACES.map((p) => [p.id, t(`planner.place.${p.id}`)])} />
       <div role="radiogroup" aria-label={t(`planner.place.${place.id}`)} className="items">
         {layouts.length > 1 && <ItemChip planner={planner} keys={keys} original={original} item={layout} selected={item === layout} onSelect={() => onItem(`${place.id}:layout`)} label={t('planner.layout')} />}
-        {positions.map((p) => <ItemChip key={p.id} planner={planner} keys={keys} original={original} item={p} selected={item.id === p.id} onSelect={() => onItem(`${place.id}:${p.index}`)} label={t('planner.spot', { n: p.index + 1 })} />)}
+        {positions.map((p) => (
+          <div key={p.id} className="spot">
+            <ItemChip planner={planner} keys={keys} original={original} item={p} selected={item.id === p.id} onSelect={() => onItem(`${place.id}:${p.index}`)} label={t('planner.spot', { n: p.index + 1 })} />
+            {keys[p.slots[0]] !== 0 && (
+              <button type="button" className="spot-clear" aria-label={`${t('planner.spot', { n: p.index + 1 })}: ${t('planner.remove')}`} title={t('planner.remove')} onClick={(e) => empty(p, e.currentTarget)}><Glyph name="cross" /></button>
+            )}
+          </div>
+        ))}
       </div>
+      <button type="button" className="gbtn justify-self-start text-sm" disabled={!planner.hasDecals(keys)} onClick={() => onKeys(planner.clearDecals(keys))}><Glyph name="trash" /> {t('planner.clearDecals')}</button>
       <Head planner={planner} keys={keys} item={item} original={original} onKeys={onKeys} />
       <Options key={item.id} planner={planner} keys={keys} item={item} thumbs={item === layout ? undefined : thumbs} onChoose={(key) => onKeys(planner.choose(item, keys, key))} />
     </div>

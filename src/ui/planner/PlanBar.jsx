@@ -1,8 +1,8 @@
 import { useId, useRef, useState } from 'react';
 import { useI18n } from '../../i18n/react.js';
+import { download } from '../download.js';
 import Glyph from '../Glyph.jsx';
 import { carName } from '../names.js';
-import { slotName } from '../slotName.js';
 import { itemLabel, optionLabel } from './names.js';
 
 /** The items that differ from the car as it was. */
@@ -91,14 +91,7 @@ function Share({ state, carName: fallback }) {
   const field = useRef(null);
   const name = title.trim() || fallback;
 
-  const save = () => {
-    const url = URL.createObjectURL(new Blob([state.exportDesign(name)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `dyno-garage-${state.carId}-${name.replace(/[^\p{L}\p{N}]+/gu, '-')}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  const save = () => download(new Blob([state.exportDesign(name)], { type: 'application/json' }), `dyno-garage-${state.carId}-${name.replace(/[^\p{L}\p{N}]+/gu, '-')}.json`);
   const copy = async () => {
     const design = state.exportDesign(name);
     try {
@@ -147,54 +140,6 @@ function Share({ state, carName: fallback }) {
       <label className="grid gap-1 text-sm italic" htmlFor={id}>{t('planner.pasteJson')}</label>
       <textarea id={id} ref={field} className="design-text" rows={4} spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
       <button type="button" className="gbtn gbtn-run justify-self-start" disabled={!text.trim()} onClick={() => take(text)}>{t('planner.load')}</button>
-    </div>
-  );
-}
-
-/** Into the savegame: onto the saved car being planned, or into a free slot as a new car. */
-export function ToSave({ state, garage }) {
-  const { t, num } = useI18n();
-  const id = useId();
-  const [unlock, setUnlock] = useState(false);
-  const [slotKey, setSlotKey] = useState('');
-  const { car } = state;
-
-  if (!garage.file) return <p className="m-0 text-sm italic">{t('planner.needSave')} <a className="text-lime underline" href="#garage">{t('garage.title')}</a></p>;
-
-  const free = state.slots.filter((s) => !s.car && !s.locked);
-  const target = free.find((s) => s.key === slotKey) ?? free[0];
-  const career = car ? car.group !== 'myCars' : target && target.group !== 'myCars';
-  const dirty = state.keys.some((k, i) => k !== state.original[i]);
-
-  return (
-    <div className="grid gap-2">
-      {!car && (
-        target
-          ? (
-            <label className="grid gap-1 text-sm italic" htmlFor={id}>
-              {t('planner.slot')}
-              <select id={id} value={target.key} onChange={(e) => setSlotKey(e.target.value)}>
-                {free.map((s) => <option key={s.key} value={s.key}>{slotName(t, s)}</option>)}
-              </select>
-            </label>
-          )
-          : <p className="m-0 text-sm text-amber italic">{t('planner.noSlot')}</p>
-      )}
-      {career && (
-        <label className="flex items-start gap-2 text-sm italic">
-          <input type="checkbox" className="mt-1" checked={unlock} onChange={(e) => setUnlock(e.target.checked)} />
-          <span>{t('planner.unlock')}</span>
-        </label>
-      )}
-      <button
-        type="button"
-        className="gbtn gbtn-run"
-        disabled={car ? !dirty && !unlock : !target}
-        onClick={() => state.write(car ? null : { group: target.group, slot: target.slot, carId: state.carId }, unlock && career)}
-      >
-        <Glyph name="editor" /> {car ? t('planner.writeCar') : t('planner.writeSlot')}
-      </button>
-      <p className="m-0 text-xs text-soft italic">{garage.unsaved ? t('planner.thenSave') : t('planner.writeHint', { n: num(free.length, 0) })}</p>
     </div>
   );
 }
