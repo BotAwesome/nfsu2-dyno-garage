@@ -22,6 +22,8 @@
 .plan-cat:has(:focus-visible), .pick:has(:focus-visible), .swatch:has(:focus-visible), .chip:has(:focus-visible), .item-chip:has(:focus-visible), .layers label:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; }
 
 .stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); height: clamp(15rem, 62dvh, 44rem); overflow: hidden; border-radius: 18px; background: radial-gradient(ellipse at 50% 62%, rgb(120 135 125 / 0.55), rgb(14 17 15 / 0.94) 68%); box-shadow: 0 20px 50px -20px rgb(0 0 0 / 0.9); }
+.stage-garage { background: radial-gradient(ellipse at 50% 62%, rgb(92 58 18), rgb(13 10 7) 68%); }
+.stage-button[aria-pressed="true"] { border-color: var(--color-lime); color: var(--color-lime); }
 .stage-canvas { width: 100%; height: 100%; min-height: 0; touch-action: none; cursor: grab; }
 .stage-canvas:active { cursor: grabbing; }
 .stage-canvas:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
@@ -52,6 +54,14 @@
 .slot-action { display: grid; gap: 0.4rem; padding: 0.5rem 0.6rem; border: 2px solid rgb(185 189 182 / 0.35); border-radius: 12px; background: var(--color-ink); }
 .slot-check { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.875rem; font-style: italic; cursor: pointer; }
 .slot-check input { margin-top: 0.25rem; accent-color: var(--color-lime); }
+/* Equal columns, so that names of different lengths stay in line. */
+.part-all { min-height: 2rem; padding: 0.1rem 0.7rem; font-size: 0.8rem; }
+/* Stays in reach below the list, also where the whole page scrolls. */
+.plan-roll { position: sticky; bottom: 0.5rem; z-index: 2; flex: none; margin-top: 0.5rem; }
+@media (width < 48rem) { .plan-roll { bottom: 5rem; } }
+.part-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: 1px; padding: 1px; }
+.part-grid .slot-check { min-height: 2.25rem; padding: 0.4rem 0.6rem; box-shadow: 0 0 0 1px rgb(185 189 182 / 0.2); }
+.part-grid .slot-check:hover { background: rgb(40 48 30 / 0.95); }
 
 .changes, .plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
 .changes li, .plans li { display: flex; align-items: center; gap: 0.35rem; }

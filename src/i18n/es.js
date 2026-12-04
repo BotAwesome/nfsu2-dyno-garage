@@ -687,6 +687,10 @@ export default {
   'planner.randomMany': 'muchos',
   'planner.randomCarbon': 'Permitir carbono',
   'planner.randomHere': 'Mezclar',
+  'planner.randomSimple': 'Sencillo',
+  'planner.randomAdvanced': 'Avanzado',
+  'planner.randomAll': 'Todo',
+  'planner.randomNone': 'Nada',
   'planner.designName': 'Nombre del diseño',
   'planner.author': 'Autor',
   'planner.openFolder': 'Ver en 3D: elegir carpeta del juego',
@@ -706,5 +710,7 @@ export default {
   'planner.view.front': 'Frente',
   'planner.view.side': 'Lado',
   'planner.view.rear': 'Atrás',
+  'planner.view.garage': 'Garaje',
+  'planner.view.gameShader': 'Shader del juego',
   'planner.view.top': 'Arriba',
 };

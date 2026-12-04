@@ -687,6 +687,10 @@ export default {
   'planner.randomMany': 'dużo',
   'planner.randomCarbon': 'Pozwól na karbon',
   'planner.randomHere': 'Losuj',
+  'planner.randomSimple': 'Proste',
+  'planner.randomAdvanced': 'Zaawansowane',
+  'planner.randomAll': 'Wszystko',
+  'planner.randomNone': 'Nic',
   'planner.designName': 'Nazwa projektu',
   'planner.author': 'Autor',
   'planner.openFolder': 'Pokaż w 3D: wybierz folder gry',
@@ -706,5 +710,7 @@ export default {
   'planner.view.front': 'Przód',
   'planner.view.side': 'Bok',
   'planner.view.rear': 'Tył',
+  'planner.view.garage': 'Garaż',
+  'planner.view.gameShader': 'Shader z gry',
   'planner.view.top': 'Góra',
 };

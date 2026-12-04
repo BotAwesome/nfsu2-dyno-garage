@@ -81,6 +81,13 @@ only; without it the stage shows the car's own render. Lamp models name stand-in
 `DUMMY_DECAL1..8`, one quad per position, filled with the brand's `_RECT` (windows: `_WIDE`) texture;
 shared spoilers, mirrors, scoops and exhausts sit on mount markers (chunk `0x13401a`).
 
+Car shader (`planner/game/gameShader.js`): where the chosen folder is the whole game folder, the car
+effect is read from `speed2.exe` and translated to GLSL in memory, with the light materials of
+`GLOBALB.BUN` and the garage's environment cube of `FRONTEND/PLATFORMS/Crib01.BIN` (camera space); the
+light coefficients are ours. `garage.js` draws that platform file's models (24 byte points with baked
+colour) around the car. Never put the shader, a listing or a translation
+of it into the project: tests use made-up instructions.
+
 Rims are offered by tyre size: byte `0xdc` of the car type table (23 to 34), not the stock rim's value.
 Brakes are slot 27 only; cars the game saved keep slot 28 at the dealer's part.
 

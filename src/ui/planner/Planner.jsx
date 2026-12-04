@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '../../i18n/react.js';
 import { openCar3d } from '../../planner/game/car3d.js';
 import { DECAL_PLACES } from '../../planner/model.js';
+import { pickTarget } from '../../planner/pick.js';
 import Glyph from '../Glyph.jsx';
 import { Window } from '../kit.jsx';
 import { carName } from '../names.js';
@@ -47,11 +48,11 @@ function useCar3d(state) {
 }
 
 /** Which camera place the chosen item asks for. */
-function focusOf(state, items) {
-  const id = state.itemId ?? items[0]?.id ?? '';
-  if (state.category === 'vinyls') return 'vinyls';
+function focusOf(category, itemId, items) {
+  const id = itemId ?? items[0]?.id ?? '';
+  if (category === 'vinyls') return 'vinyls';
   // The camera looks at the place the decals go to.
-  if (state.category === 'decals') return `decal-${(DECAL_PLACES.find((p) => id.startsWith(p.id)) ?? DECAL_PLACES[3]).id}`;
+  if (category === 'decals') return `decal-${(DECAL_PLACES.find((p) => id.startsWith(p.id)) ?? DECAL_PLACES[3]).id}`;
   return items.some((i) => i.id === id) ? id : items[0]?.id;
 }
 
@@ -81,6 +82,15 @@ export default function Planner({ game, garage, state }) {
     if (item.id.startsWith('vinyl')) return state.jump('vinyls', `vinyl${item.layer}:${item.index === undefined ? 'picture' : item.index}`);
     const home = planner.categories.find((c) => c.items.some((i) => i.id === item.id));
     if (home) state.jump(home.id, item.id);
+  };
+
+  /** Opens the choices of the clicked spot; answers the camera focus that goes with them. */
+  const pick = (group) => {
+    const target = pickTarget(planner, group, found.id, state.itemId);
+    if (!target) return null;
+    setPanel(null);
+    state.jump(target.category, target.itemId);
+    return focusOf(target.category, target.itemId, planner.categories.find((c) => c.id === target.category).items);
   };
 
   const undoKeys = (event) => {
@@ -150,7 +160,7 @@ export default function Planner({ game, garage, state }) {
       </div>
 
       <div className="plan-stage">
-        <Stage state={state} car3d={car3d} keys={compare ? original : keys} focus={focusOf(state, found.items)} error={error} onFail={fail} />
+        <Stage state={state} car3d={car3d} keys={compare ? original : keys} focus={focusOf(state.category, state.itemId, found.items)} error={error} onPick={pick} onFail={fail} />
       </div>
 
       <div className="plan-picker">
@@ -175,6 +185,7 @@ export default function Planner({ game, garage, state }) {
               />
             )}
           </div>
+          {panel === 'random' && <button type="button" className="gbtn gbtn-run gbtn-big plan-roll" disabled={!state.random.areas.length} onClick={() => state.randomize()}><Glyph name="dice" /> {t('planner.randomHere')}</button>}
         </Window>
       </div>
       {state.offerSave && <SaveOffer garage={garage} onEnd={state.endOffer} />}

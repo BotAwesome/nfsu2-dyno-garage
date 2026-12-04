@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n/react.js';
+import { materialOf } from '../../planner/game/gameShader.js';
 import { canPickFolder } from '../../planner/game/files.js';
 import { bounds, createView } from '../../planner/game/view.js';
 import { groupLook, lookOf } from '../../planner/look.js';
@@ -36,20 +37,31 @@ const SHOT_FOR = {
 };
 const PRESETS = [['hero', 'planner.view.angle'], ['front', 'planner.view.front'], ['side', 'planner.view.side'], ['rear', 'planner.view.rear'], ['top', 'planner.view.top']];
 
+const LIGHT = 'nfsu2-stage-light';
+const SHADER = 'nfsu2-stage-shader';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const canCopyPictures = () => typeof window.ClipboardItem === 'function' && !!navigator.clipboard?.write;
 
-function Car3d({ car3d, planner, keys, focus, shot, onFail }) {
+function Car3d({ car3d, planner, keys, focus, shot, garage, own, onPick, onFail }) {
   const { t } = useI18n();
   const canvas = useRef(null);
   const view = useRef(null);
   const look = useRef(null);
   const tween = useRef(0);
+  const press = useRef(null); // where the pointer went down, to tell a click from a turn
+  const stay = useRef(null); // the focus a click asked for: the camera stays where the player looks
   const [busy, setBusy] = useState(true);
   const [said, setSaid] = useState(null); // what became of the last picture
 
-  const draw = () => view.current?.render((group) => groupLook(look.current, group));
+  /** How a group is drawn; with the game's shader also by which of its materials. */
+  const dress = (group) => {
+    const { colours, planned, game } = look.current;
+    const style = groupLook(colours, group);
+    if (!game) return style;
+    return { ...style, ...materialOf(game, planner, planned, group) };
+  };
+  const draw = () => view.current?.render(dress);
   useEffect(() => {
     if (!said) return undefined;
     const timer = setTimeout(() => setSaid(null), 4000);
@@ -58,8 +70,8 @@ function Car3d({ car3d, planner, keys, focus, shot, onFail }) {
 
   /** The car as it stands, as a file of the asked kind. */
   const picture = (type, quality) => new Promise((resolve, reject) => {
-    view.current.render((group) => groupLook(look.current, group), SHOT_SIZE);
-    const flat = onBackdrop(canvas.current);
+    view.current.render(dress, SHOT_SIZE);
+    const flat = onBackdrop(canvas.current, garage);
     draw();
     flat.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(type))), type, quality);
   });
@@ -108,6 +120,7 @@ function Car3d({ car3d, planner, keys, focus, shot, onFail }) {
       old.setGroups([]);
       old.setFloor(null);
       old.setSkin(null);
+      old.setRoom(null);
       // Browsers allow only a few WebGL canvases: give this one back once it has left the page.
       setTimeout(() => { if (!element.isConnected) old.destroy(); });
       view.current = null;
@@ -121,20 +134,33 @@ function Car3d({ car3d, planner, keys, focus, shot, onFail }) {
     Promise.all([car3d.scene(planner, keys), car3d.skin(planner, keys)])
       .then(([groups, skin]) => {
         if (!alive || !view.current) return;
-        look.current = lookOf(planner, keys);
+        let game = own ? null : car3d.game;
+        try {
+          view.current.setGame(game);
+        } catch (error) {
+          // A browser that cannot build it draws with our own.
+          console.warn(error);
+          game = null;
+        }
+        look.current = { colours: lookOf(planner, keys), planned: keys, game };
         view.current.setSkin(skin);
         view.current.setGroups(groups);
-        view.current.setFloor(bounds(groups), look.current.neon);
+        view.current.scene.garage = garage;
+        view.current.setRoom(garage ? car3d.room : null, bounds(groups));
+        view.current.setFloor(bounds(groups), look.current.colours.neon);
         draw();
         setBusy(false);
       })
       .catch((error) => { if (alive) onFail(error); });
     return () => { alive = false; };
-  }, [car3d, keys.join()]);
+  }, [car3d, keys.join(), garage, own]);
 
   // The camera glides to the part being chosen.
   useEffect(() => {
     if (!view.current) return;
+    const clicked = !shot.name && stay.current === focus;
+    if (!clicked) stay.current = null;
+    if (clicked) return;
     const [azimuth, elevation, distance, centre] = SHOTS[shot.name ?? SHOT_FOR[focus] ?? 'hero'];
     const camera = view.current.camera;
     const from = { azimuth: camera.azimuth, elevation: camera.elevation, distance: camera.distance, centre: [...camera.centre] };
@@ -165,6 +191,14 @@ function Car3d({ car3d, planner, keys, focus, shot, onFail }) {
   const onPointerMove = (event) => {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) turnBy(event.movementX * 0.008, event.movementY * 0.006);
   };
+  const onPointerUp = (event) => {
+    const from = press.current;
+    press.current = null;
+    if (!from || busy || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 6) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const group = view.current?.pick(event.clientX - box.left, event.clientY - box.top);
+    if (group) stay.current = onPick(group);
+  };
   const onKeyDown = (event) => {
     const step = { ArrowLeft: [-0.15, 0], ArrowRight: [0.15, 0], ArrowUp: [0, 0.08], ArrowDown: [0, -0.08] }[event.key];
     const zoom = { '+': 0.9, '-': 1.1 }[event.key];
@@ -185,7 +219,11 @@ function Car3d({ car3d, planner, keys, focus, shot, onFail }) {
         tabIndex={0}
         role="img"
         aria-label={t('planner.canvas')}
-        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          press.current = e.button === 0 ? [e.clientX, e.clientY] : null;
+        }}
+        onPointerUp={onPointerUp}
         onPointerMove={onPointerMove}
         onKeyDown={onKeyDown}
       />
@@ -200,21 +238,33 @@ function Car3d({ car3d, planner, keys, focus, shot, onFail }) {
 }
 
 /** What stands in the middle: the planned car in 3D, or its picture while the models are not there. */
-export default function Stage({ state, car3d, keys, focus, error, onFail }) {
+export default function Stage({ state, car3d, keys, focus, error, onPick, onFail }) {
   const { t } = useI18n();
   const input = useRef(null);
   const [shot, setShot] = useState({ name: null });
-  useEffect(() => setShot({ name: null }), [focus]);
+  const [garage, setGarage] = useState(() => localStorage.getItem(LIGHT) !== 'studio');
+  const [own, setOwn] = useState(() => localStorage.getItem(SHADER) === 'own');
+  const shade = () => {
+    localStorage.setItem(SHADER, own ? 'game' : 'own');
+    setOwn(!own);
+  };
+  const light = () => {
+    localStorage.setItem(LIGHT, garage ? 'studio' : 'garage');
+    setGarage(!garage);
+  };
+  useEffect(() => setShot((s) => (s.name ? { name: null } : s)), [focus]);
   const pick = () => (canPickFolder() ? state.pickFolder() : input.current.click());
   const shown = error ? null : car3d;
 
   return (
-    <div className="stage">
+    <div className={`stage ${shown && garage ? 'stage-garage' : ''}`}>
       {shown ? (
         <>
-          <Car3d key={shown.carId} car3d={shown} planner={state.planner} keys={keys} focus={focus} shot={shot} onFail={onFail} />
+          <Car3d key={shown.carId} car3d={shown} planner={state.planner} keys={keys} focus={focus} shot={shot} garage={garage} own={own} onPick={onPick} onFail={onFail} />
           <div className="stage-views" role="group" aria-label={t('planner.view.label')}>
             {PRESETS.map(([name, label]) => <button type="button" key={name} className="stage-button" onClick={() => setShot({ name })}>{t(label)}</button>)}
+            <button type="button" className="stage-button" aria-pressed={garage} onClick={light}>{t('planner.view.garage')}</button>
+            {shown.game && <button type="button" className="stage-button" aria-pressed={!own} onClick={shade}>{t('planner.view.gameShader')}</button>}
             <button type="button" className="stage-button" onClick={state.closeFolder}>{t('planner.closeFolder')}</button>
           </div>
         </>

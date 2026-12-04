@@ -687,6 +687,10 @@ export default {
   'planner.randomMany': 'много',
   'planner.randomCarbon': 'Разрешить карбон',
   'planner.randomHere': 'Перемешать',
+  'planner.randomSimple': 'Простой',
+  'planner.randomAdvanced': 'Расширенный',
+  'planner.randomAll': 'Все',
+  'planner.randomNone': 'Ничего',
   'planner.designName': 'Название дизайна',
   'planner.author': 'Автор',
   'planner.openFolder': 'Показать в 3D: выбрать папку игры',
@@ -706,5 +710,7 @@ export default {
   'planner.view.front': 'Спереди',
   'planner.view.side': 'Сбоку',
   'planner.view.rear': 'Сзади',
+  'planner.view.garage': 'Гараж',
+  'planner.view.gameShader': 'Шейдер игры',
   'planner.view.top': 'Сверху',
 };

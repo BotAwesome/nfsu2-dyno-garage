@@ -5,6 +5,8 @@ import test from 'node:test';
 import en from '../src/i18n/en.js';
 import { applyDesign, intoSlot, readDesign, writeDesign } from '../src/planner/design.js';
 import { DECAL_PLACES, LOOK_SLOTS, openPlanner, SLOT_COUNT, transfer } from '../src/planner/model.js';
+import { nearest } from '../src/planner/game/view.js';
+import { pickTarget } from '../src/planner/pick.js';
 import { cleanSettings, DEFAULT_SETTINGS, randomLook, randomPart, randomPlace } from '../src/planner/random.js';
 import { openSave, putLook } from '../src/save/savefile.js';
 import { makeProfile } from './synthetic.js';
@@ -233,8 +235,29 @@ test('the settings decide what a throw of the whole car does', () => {
     assert.ok(planner.kitOf(throwWith({ areas: ['body'], widebody: 'always' })) > 0);
     assert.equal(planner.kitOf(throwWith({ areas: ['body'], widebody: 'never' })), 0);
   }
+  assert.ok(!planner.hasDecals(throwWith({ areas: ['decals'], decals: 'none' })), 'no decals when none are wanted');
+  const front = planner.item('frontBumper').slots[0];
+  for (let i = 0; i < 20; i++) assert.equal(throwWith({ areas: ['body'], off: ['frontBumper'] })[front], planner.stock[front], 'a part left out stays');
+  const hooded = randomPlace(planner, planner.stock, DECAL_PLACES[0], random, 1);
+  const rethrown = randomLook(planner, hooded, undefined, random, { ...DEFAULT_SETTINGS, areas: ['decals'], decals: 'none', off: ['decal-hood'] });
+  assert.deepEqual(rethrown, hooded, 'decals of a place left out stay');
   assert.deepEqual(throwWith({ areas: [] }), planner.stock);
   assert.deepEqual(cleanSettings({ areas: ['paint', 'x'], layers: 9, carbon: 'ja' }), { ...DEFAULT_SETTINGS, areas: ['paint'] });
+});
+
+test('a click on the car finds the nearest part and its choices', () => {
+  const triangle = (x, extra) => ({ position: new Float32Array([x, -1, -1, x, 1, -1, x, 0, 1]), ...extra });
+  const hit = nearest([triangle(0, { role: 'skin' }), triangle(1, { tag: 'frontBumper', role: 'skin' })], [5, 0, 0], [-1, 0, 0]);
+  assert.equal(hit.tag, 'frontBumper');
+  assert.equal(nearest([triangle(0)], [5, 3, 0], [-1, 0, 0]), null);
+  const planner = openPlanner(data, stock, '350Z');
+  assert.deepEqual(pickTarget(planner, hit, 'body', null), { category: 'body', itemId: 'frontBumper' });
+  assert.deepEqual(pickTarget(planner, hit, 'paint', null), { category: 'paint', itemId: 'paint' });
+  assert.deepEqual(pickTarget(planner, { role: 'skin' }, 'vinyls', 'vinyl2:1'), { category: 'vinyls', itemId: 'vinyl2:1' });
+  assert.deepEqual(pickTarget(planner, { role: 'skin' }, 'body', null), { category: 'vinyls', itemId: 'vinyl0:picture' });
+  assert.deepEqual(pickTarget(planner, { tag: 'rims', role: 'rim' }, 'body', null), { category: 'wheels', itemId: 'rims' });
+  assert.deepEqual(pickTarget(planner, { tag: 'decals', place: 'hood', spot: 3 }, 'body', null), { category: 'decals', itemId: 'hood:3' });
+  assert.equal(pickTarget(planner, { role: null }, 'body', null), null);
 });
 
 test('every category, item and kind of choice has a name', () => {

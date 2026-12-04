@@ -7,8 +7,9 @@ const CARBON_PANELS = ['carbonBody', 'carbonHood', 'carbonDoors', 'carbonTrunk']
 
 /** What the player can set for a throw of the whole car. */
 export const AREAS = ['body', 'wheels', 'paint', 'vinyls', 'decals', 'extras', 'audio'];
-export const CHOICES = { widebody: ['never', 'sometimes', 'always'], layers: ['any', 1, 2, 3, 4], decals: ['few', 'many'] };
-export const DEFAULT_SETTINGS = { areas: AREAS.filter((a) => a !== 'audio'), widebody: 'sometimes', layers: 'any', decals: 'few', carbon: true };
+export const CHOICES = { widebody: ['never', 'sometimes', 'always'], layers: ['any', 1, 2, 3, 4], decals: ['none', 'few', 'many'] };
+/** `off` names single items and decal places (`decal-hood`) that a throw leaves as they are. */
+export const DEFAULT_SETTINGS = { areas: AREAS.filter((a) => a !== 'audio'), widebody: 'sometimes', layers: 'any', decals: 'few', carbon: true, off: [] };
 
 /** Stored settings with everything unknown replaced by the default. */
 export function cleanSettings(found) {
@@ -17,6 +18,7 @@ export function cleanSettings(found) {
     areas: Array.isArray(found?.areas) ? AREAS.filter((a) => found.areas.includes(a)) : DEFAULT_SETTINGS.areas,
     widebody: choice('widebody'), layers: choice('layers'), decals: choice('decals'),
     carbon: typeof found?.carbon === 'boolean' ? found.carbon : DEFAULT_SETTINGS.carbon,
+    off: Array.isArray(found?.off) ? [...new Set(found.off.filter((id) => typeof id === 'string'))] : [],
   };
 }
 
@@ -67,7 +69,8 @@ export function randomLook(planner, keys, only, random = Math.random, settings =
   const dealer = (item) => { next = planner.choose(item, next, planner.stock[item.slots[0]]); };
   /** A new choice with that probability, else back to the dealer's. */
   const sometimes = (item, share) => (chance(share) ? put(item, any(named(item))) : dealer(item));
-  const itemsOf = (id) => planner.categories.find((c) => c.id === id).items;
+  const off = new Set(settings.off);
+  const itemsOf = (id) => planner.categories.find((c) => c.id === id).items.filter((item) => !off.has(item.id));
 
   const throws = {
     body: () => {
@@ -99,9 +102,10 @@ export function randomLook(planner, keys, only, random = Math.random, settings =
       }
     },
     decals: () => {
-      // Few: some places, partly filled, or the car drowns in them. Many: every place, nearly full.
-      next = planner.clearDecals(next);
-      for (const place of DECAL_PLACES) {
+      // None: bare. Few: some places, partly filled, or the car drowns in them. Many: every place, nearly full.
+      const places = DECAL_PLACES.filter((place) => !off.has(`decal-${place.id}`));
+      for (const place of places) for (let i = 0; i < 8; i++) next[place.first + i] = 0;
+      for (const place of settings.decals === 'none' ? [] : places) {
         if (settings.decals === 'many') next = randomPlace(planner, next, place, random, 0.85);
         else if (chance(0.35)) next = randomPlace(planner, next, place, random, 0.4);
       }

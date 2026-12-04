@@ -4,6 +4,8 @@
 import { extend } from '../keys.js';
 import { colourOf, composeSkin, lookOf } from '../look.js';
 import { DECAL_PLACES } from '../model.js';
+import { platformModels } from './garage.js';
+import { openGameShader } from './gameShader.js';
 import * as nfs from './nfs.js';
 
 const MATERIALS = {
@@ -135,9 +137,12 @@ export async function openCar3d(source, data, carId) {
         if (texture) material = { colour: [255, 255, 255], mirror: material.mirror ?? 0.2, glass: material.glass };
         role = lamps.role;
       }
+      // The woven lining inside a headlight is its reflector, not a carbon panel of the body.
+      const lining = lamps?.role === 'lamp' && material.carbon;
+      if (lining) role = 'reflector';
       const shape = shapeOf(found, g, move);
       if (!shape) continue;
-      groups.push({ ...shape, colour: (!texture && material.bare) || material.colour || [128, 130, 134], mirror: material.mirror ?? 0.04, texture, role, carbon: carbon || !!material.carbon, cut: !!material.cut, glass: !!material.glass, tag });
+      groups.push({ ...shape, colour: (!texture && material.bare) || material.colour || [128, 130, 134], mirror: material.mirror ?? 0.04, texture, role, carbon: !lining && (carbon || !!material.carbon), cut: !!material.cut, glass: !!material.glass, tag, kind });
     }
   }
 
@@ -309,7 +314,7 @@ export async function openCar3d(source, data, carId) {
         // A hair above the paint, or the two surfaces flicker through each other.
         const lift = (p, n) => [p.map((v, i) => v + n[i] * 0.004), n];
         const shape = shapeOf(found, g, lift);
-        if (shape) groups.push({ ...shape, colour: [255, 255, 255], mirror: 0.06, texture, role: null, carbon: false, cut: true, glass: false, tag: 'decals' });
+        if (shape) groups.push({ ...shape, colour: [255, 255, 255], mirror: 0.06, texture, role: null, carbon: false, cut: true, glass: false, tag: 'decals', place: place.id, spot: DECAL_QUADS.get(g.texture) });
       }
     }
   }
@@ -327,10 +332,16 @@ export async function openCar3d(source, data, carId) {
       };
       const image = read(`${carId}_${option.texture}`);
       if (!image) continue;
-      layers.push({ picture: image, mask: read(`${carId}_${option.texture}_MASK`), colours: item.colours.map((c) => colourOf(planner, keys, c.id) ?? [255, 255, 255]) });
+      layers.push({ picture: image, mask: read(`${carId}_${option.texture}_MASK`), colours: item.colours.map((c) => colourOf(planner, keys, c.id) ?? [255, 255, 255]), gloss: game?.glossOf.get(keys[item.colours[0].slots[0]]) });
     }
-    return layers.length ? composeSkin(512, lookOf(planner, keys).body.colour, layers) : null;
+    return layers.length ? composeSkin(512, lookOf(planner, keys).body.colour, layers, game?.glossOf.get(keys[planner.item('paint').slots[0]]) ?? 255) : null;
   }
 
-  return { carId, scene, skin, decalPicture };
+  // Where the folder holds the program too, its car shader draws the car.
+  const game = await openGameShader(source).catch(() => null);
+
+  // And the garage it stands in.
+  const room = await source.read('FRONTEND/PLATFORMS/Crib01.BIN').then(platformModels).catch(() => null);
+
+  return { carId, scene, skin, decalPicture, game, room };
 }
