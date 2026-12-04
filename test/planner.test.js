@@ -5,7 +5,7 @@ import test from 'node:test';
 import en from '../src/i18n/en.js';
 import { applyDesign, intoSlot, readDesign, writeDesign } from '../src/planner/design.js';
 import { DECAL_PLACES, LOOK_SLOTS, openPlanner, SLOT_COUNT, transfer } from '../src/planner/model.js';
-import { randomLook } from '../src/planner/random.js';
+import { cleanSettings, DEFAULT_SETTINGS, randomLook, randomPart, randomPlace } from '../src/planner/random.js';
 import { openSave, putLook } from '../src/save/savefile.js';
 import { makeProfile } from './synthetic.js';
 
@@ -194,6 +194,47 @@ test('decals can all be taken off at once; everything else stays', () => {
   const bare = planner.clearDecals(worn);
   assert.equal(planner.hasDecals(bare), false);
   assert.ok(bare.every((k, i) => (i >= 97 && i < 153 ? k === 0 : k === worn[i])));
+});
+
+test('one item, layer or decal position can be thrown on its own', () => {
+  let n = 0;
+  const random = () => ((n = (n * 31 + 17) % 101) / 101);
+  const changed = (a, b) => a.flatMap((k, i) => (k === b[i] ? [] : [i]));
+  for (const carId of cars) {
+    const planner = openPlanner(data, stock, carId);
+    const layer = planner.item('vinyl2');
+    const spot = planner.decalPlace(DECAL_PLACES[3], planner.stock).positions[1];
+    for (const item of [planner.item('spoiler'), planner.item('rims'), layer, spot]) {
+      const keys = randomPart(planner, planner.stock, item, random);
+      const own = [item, ...(item.colours ?? [])].flatMap((i) => i.slots);
+      assert.ok(changed(keys, planner.stock).length > 0, `${carId} ${item.id}`);
+      assert.ok(changed(keys, planner.stock).every((slot) => own.includes(slot)), `${carId} ${item.id}`);
+      assert.ok(own.every((slot) => planner.allows(slot, keys[slot])), `${carId} ${item.id}`);
+    }
+    const placed = randomPlace(planner, planner.stock, DECAL_PLACES[3], random);
+    assert.ok(changed(placed, planner.stock).every((slot) => planner.allows(slot, placed[slot])), carId);
+  }
+  const planner = openPlanner(data, stock, 'MIATA');
+  assert.ok(planner.hasDecals(randomLook(planner, planner.stock, undefined, () => 0.1)), 'the whole car gets decals too');
+});
+
+test('the settings decide what a throw of the whole car does', () => {
+  let n = 0;
+  const random = () => ((n = (n * 31 + 17) % 101) / 101);
+  const planner = openPlanner(data, stock, '350Z');
+  const throwWith = (change) => randomLook(planner, planner.stock, undefined, random, { ...DEFAULT_SETTINGS, ...change });
+  const paintSlots = planner.categories.find((c) => c.id === 'paint').items.flatMap((i) => i.slots);
+  const painted = throwWith({ areas: ['paint'], carbon: false });
+  assert.ok(painted.every((k, i) => k === planner.stock[i] || paintSlots.includes(i)));
+  assert.ok([93, 94, 95, 96].every((slot) => painted[slot] === planner.stock[slot]));
+  for (let i = 0; i < 20; i++) {
+    const three = throwWith({ areas: ['vinyls'], layers: 3 });
+    assert.deepEqual([64, 65, 66, 67].map((slot) => three[slot] !== 0), [true, true, true, false]);
+    assert.ok(planner.kitOf(throwWith({ areas: ['body'], widebody: 'always' })) > 0);
+    assert.equal(planner.kitOf(throwWith({ areas: ['body'], widebody: 'never' })), 0);
+  }
+  assert.deepEqual(throwWith({ areas: [] }), planner.stock);
+  assert.deepEqual(cleanSettings({ areas: ['paint', 'x'], layers: 9, carbon: 'ja' }), { ...DEFAULT_SETTINGS, areas: ['paint'] });
 });
 
 test('every category, item and kind of choice has a name', () => {

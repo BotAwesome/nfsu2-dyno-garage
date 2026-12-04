@@ -8,6 +8,7 @@ import { carName } from '../names.js';
 import { slotName } from '../slotName.js';
 import Picker from './Picker.jsx';
 import { changedItems, Changes, Plans } from './PlanBar.jsx';
+import RandomPanel from './RandomPanel.jsx';
 import SaveOffer from './SaveOffer.jsx';
 import Stage from './Stage.jsx';
 import ToSave from './ToSave.jsx';
@@ -59,7 +60,7 @@ export default function Planner({ game, garage, state }) {
   const { planner, keys, original, category, car } = state;
   const { car3d, thumbs, error, fail } = useCar3d(state);
   const [compare, setCompare] = useState(false);
-  const [panel, setPanel] = useState(null); // 'plans' | 'save' | 'changes', shown in place of the choices
+  const [panel, setPanel] = useState(null); // 'random' | 'plans' | 'save' | 'changes', shown in place of the choices
   useEffect(() => setCompare(false), [state.carId, keys]);
   const toggle = (name) => setPanel((p) => (p === name ? null : name));
 
@@ -91,6 +92,7 @@ export default function Planner({ game, garage, state }) {
 
   const changes = changedItems(state).length;
   const title = {
+    random: t('planner.random'),
     plans: t('planner.plans'),
     save: t('planner.toSave'),
     changes: t('planner.changes', { n: num(changes, 0) }),
@@ -126,7 +128,7 @@ export default function Planner({ game, garage, state }) {
           <button type="button" className="gbtn plan-tool" onClick={() => state.setKeys([...original])} disabled={keys.every((k, i) => k === original[i])} title={t('planner.reset')}><Glyph name="trash" /> <span>{t('planner.reset')}</span></button>
           {/* Only the 3D car can show how it was. */}
           {car3d && !error && <button type="button" className="gbtn" aria-pressed={compare} onClick={() => setCompare((v) => !v)}>{t('planner.compare')}</button>}
-          <button type="button" className="gbtn plan-tool" title={t('planner.random')} onClick={() => state.randomize()}><Glyph name="dice" /> <span>{t('planner.random')}</span></button>
+          <button type="button" className="gbtn plan-tool" aria-expanded={panel === 'random'} title={t('planner.random')} onClick={() => toggle('random')}><Glyph name="dice" /> <span>{t('planner.random')}</span></button>
           <button type="button" className="gbtn plan-tool" aria-expanded={panel === 'plans'} title={t('planner.plans')} onClick={() => toggle('plans')}><Glyph name="star" /> <span>{t('planner.plans')}</span></button>
           <button type="button" className="gbtn gbtn-auto plan-tool" aria-expanded={panel === 'save'} title={t('planner.toSave')} onClick={() => toggle('save')}><Glyph name="editor" /> <span>{t('planner.toSave')}</span></button>
         </div>
@@ -155,6 +157,7 @@ export default function Planner({ game, garage, state }) {
         <Window title={title} aside={aside}>
           {/* The only part of the page that scrolls; another category starts at its top. */}
           <div className="plan-scroll" key={panel ?? found.id}>
+            {panel === 'random' && <RandomPanel state={state} />}
             {panel === 'plans' && <Plans state={state} game={game} />}
             {panel === 'save' && <ToSave state={state} game={game} garage={garage} />}
             {panel === 'changes' && <Changes state={state} onShow={show} />}

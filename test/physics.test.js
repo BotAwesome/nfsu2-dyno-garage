@@ -162,7 +162,7 @@ test('without a choice the language of the browser is used', () => {
 
 test('all keys used in the source exist', () => {
   const english = LANGUAGES[0].messages;
-  const files = ['App', 'ui/kit', 'ui/CarSelect', 'ui/CarPicker', 'ui/DynoGraph', 'ui/DynoResults', 'ui/AutoTune', 'ui/QuickTune', 'ui/expert/Compare', 'ui/expert/Tuning', 'ui/expert/Telemetry', 'ui/expert/TestRun', 'ui/expert/CarData', 'ui/expert/Setups', 'ui/MyGarage', 'ui/GarageSlots', 'ui/CareerPanel', 'ui/Transfer', 'ui/TopBar', 'ui/SaveButton', 'ui/ModeBar', 'ui/Glyph', 'ui/Logo', 'ui/CopyTune', 'ui/Welcome', 'ui/planner/Planner', 'ui/planner/Picker', 'ui/planner/Options', 'ui/planner/PlanBar', 'ui/planner/Stage', 'ui/planner/ToSave', 'ui/planner/SaveOffer', 'ui/Reminder'];
+  const files = ['App', 'ui/kit', 'ui/CarSelect', 'ui/CarPicker', 'ui/DynoGraph', 'ui/DynoResults', 'ui/AutoTune', 'ui/QuickTune', 'ui/expert/Compare', 'ui/expert/Tuning', 'ui/expert/Telemetry', 'ui/expert/TestRun', 'ui/expert/CarData', 'ui/expert/Setups', 'ui/MyGarage', 'ui/GarageSlots', 'ui/CareerPanel', 'ui/Transfer', 'ui/TopBar', 'ui/SaveButton', 'ui/ModeBar', 'ui/Glyph', 'ui/Logo', 'ui/CopyTune', 'ui/Welcome', 'ui/planner/Planner', 'ui/planner/Picker', 'ui/planner/Options', 'ui/planner/PlanBar', 'ui/planner/Stage', 'ui/planner/ToSave', 'ui/planner/SaveOffer', 'ui/planner/RandomPanel', 'ui/Reminder'];
   for (const file of files) {
     const source = readFileSync(new URL(`../src/${file}.jsx`, import.meta.url), 'utf8');
     for (const [, key] of source.matchAll(/\bt\('([\w.]+)'/g)) assert.ok(key in english, `${file}: ${key}`);

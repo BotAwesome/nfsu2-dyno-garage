@@ -6,7 +6,7 @@ import stock from '../../data/stockcars.json';
 import { applyDesign, intoSlot, readDesign, writeDesign } from '../../planner/design.js';
 import { forgetFolder, fromFiles, fromHandle, granted, recallFolder, rememberFolder } from '../../planner/game/files.js';
 import { openPlanner, SLOT_COUNT, transfer } from '../../planner/model.js';
-import { randomLook } from '../../planner/random.js';
+import { cleanSettings, randomLook } from '../../planner/random.js';
 
 const STORE = 'nfsu2-planner';
 export const CAR_IDS = Object.keys(planners.cars);
@@ -47,6 +47,7 @@ function load() {
     savedDrafts: Object.fromEntries(savedDrafts.slice(-40)),
     category: typeof stored.category === 'string' ? stored.category : 'body',
     author: typeof stored.author === 'string' ? stored.author.slice(0, 40) : '',
+    random: cleanSettings(stored.random),
   };
 }
 
@@ -164,9 +165,10 @@ export function usePlanner(garage) {
   };
   const exportDesign = (name) => writeDesign(planner, keys, name, state.author);
   const setAuthor = (value) => setState((s) => ({ ...s, author: value.slice(0, 40) }));
+  const setRandom = (change) => setState((s) => ({ ...s, random: cleanSettings({ ...s.random, ...change }) }));
   /** Throws a new look, for one category or the whole car. Undo takes it back. */
   const randomize = (only) => {
-    setKeys(randomLook(planner, keys, only));
+    setKeys(randomLook(planner, keys, only, Math.random, state.random));
     setThrown((n) => n + 1);
   };
 
@@ -228,7 +230,7 @@ export function usePlanner(garage) {
       setOfferSave(false);
       if (loaded) setNotice(['planner.saveLoaded']);
     },
-    plans: state.plans, savePlan, deletePlan, loadPlan, copyTo, exportDesign, importDesign, author: state.author, setAuthor, randomize, thrown,
+    plans: state.plans, savePlan, deletePlan, loadPlan, copyTo, exportDesign, importDesign, author: state.author, setAuthor, randomize, thrown, random: state.random, setRandom,
     folder, remembered, folderError, pickFolder, reconnect, closeFolder,
     pickFiles: (files) => openFolder(() => fromFiles(files)),
     category, setCategory,

@@ -71,6 +71,7 @@
 .chip { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0.2rem 0.75rem; border: 2px solid rgb(185 189 182 / 0.35); border-radius: 99px; font: italic 600 0.85rem/1.2 var(--font-game); cursor: pointer; }
 .chip:hover { border-color: var(--color-lime); }
 .chip:has(:checked) { border-color: var(--color-lime); background: var(--color-lime); color: #14200a; }
+.chip:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; }
 
 .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.3rem; }
 .item-chip { display: grid; align-content: start; gap: 0.1rem; min-width: 0; min-height: 3.25rem; padding: 0.3rem 0.55rem; border: 2px solid transparent; border-radius: 10px; background: rgb(190 195 188 / 0.16); cursor: pointer; }
@@ -79,12 +80,9 @@
 .item-chip[data-changed] .item-name::after { content: " ●"; color: var(--color-amber); }
 .item-name { font: italic 600 0.9rem/1.2 var(--font-game); overflow-wrap: anywhere; }
 .item-value { display: flex; align-items: center; gap: 0.3rem; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.75rem; color: var(--color-soft); font-style: italic; }
-/* A filled decal position is emptied right on its chip. */
-.spot { position: relative; display: grid; min-width: 0; }
-.spot:has(.spot-clear) .item-chip { padding-right: 2.1rem; }
-.spot-clear { position: absolute; inset: 0.25rem 0.25rem auto auto; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.55); color: inherit; cursor: pointer; }
-.spot-clear:hover { background: var(--color-lime); color: #14200a; }
-.spot-clear:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+/* Each decal position is thrown or emptied right below its chip. */
+.spot { display: grid; grid-template-rows: 1fr auto; gap: 0.2rem; min-width: 0; }
+.spot-tools { display: flex; justify-content: center; gap: 0.35rem; }
 .dot { display: inline-block; flex: none; width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.55); background: var(--colour, transparent); }
 
 .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.45rem; }
@@ -116,9 +114,9 @@
 .swatch:has(:checked)::after { content: "✓"; position: absolute; inset: auto -0.2rem -0.25rem auto; display: grid; place-items: center; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--color-lime); color: #14200a; font: 700 0.75rem/1 var(--font-game); }
 
 .layers { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
-.layers li { display: flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.35rem 0.2rem 0.2rem; border: 2px solid transparent; border-radius: 10px; background: rgb(190 195 188 / 0.16); }
+.layers li { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.35rem; padding: 0.2rem 0.35rem 0.2rem 0.2rem; border: 2px solid transparent; border-radius: 10px; background: rgb(190 195 188 / 0.16); }
 .layers li[data-selected] { border-color: var(--color-lime); background: radial-gradient(ellipse at 40% 20%, rgb(160 210 70 / 0.42), rgb(40 55 15 / 0.7)); }
-.layers label { flex: 1; display: grid; min-width: 0; padding: 0.15rem 0.45rem; border-radius: 8px; cursor: pointer; }
+.layers label { flex: 1 1 6rem; display: grid; min-width: 0; padding: 0.15rem 0.45rem; border-radius: 8px; cursor: pointer; }
 
 /* Middle widths: the car and the choices side by side under the categories. */
 @media (width >= 56rem) and (width < 80rem) {

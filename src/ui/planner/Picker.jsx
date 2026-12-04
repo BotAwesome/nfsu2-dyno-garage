@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useI18n } from '../../i18n/react.js';
 import { DECAL_PLACES } from '../../planner/model.js';
+import { randomPart, randomPlace } from '../../planner/random.js';
 import Glyph from '../Glyph.jsx';
 import { itemLabel, optionLabel } from './names.js';
 import Options, { Filters, swatch } from './Options.jsx';
@@ -21,7 +23,7 @@ function ItemChip({ planner, keys, original, item, selected, onSelect, label }) 
   );
 }
 
-function Head({ planner, keys, item, original, onKeys, title }) {
+function Head({ planner, keys, item, original, onKeys, onRoll, title }) {
   const { t } = useI18n();
   const changed = item.slots.some((slot) => keys[slot] !== original[slot]);
   const reset = () => {
@@ -33,13 +35,16 @@ function Head({ planner, keys, item, original, onKeys, title }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="subtitle m-0">{title ?? itemLabel(t, item)} <span className="text-base text-white">· {optionLabel(t, planner, item, planner.current(item, keys))}</span></h2>
-      <button type="button" className="gbtn text-sm" disabled={!changed} onClick={reset}><Glyph name="undo" /> {t('planner.resetItem')}</button>
+      <div className="flex items-center gap-2">
+        <button type="button" className="round" aria-label={t('planner.randomOne', { what: title ?? itemLabel(t, item) })} title={t('planner.randomHere')} disabled={planner.options(item).length < 2} onClick={() => onRoll(randomPart(planner, keys, item))}><Glyph name="dice" /></button>
+        <button type="button" className="gbtn text-sm" disabled={!changed} onClick={reset}><Glyph name="undo" /> {t('planner.resetItem')}</button>
+      </div>
     </div>
   );
 }
 
 /** The items of a plain category and the choices of the selected one. */
-function Items({ items, planner, keys, original, thumbs, itemId, onItem, onKeys, name }) {
+function Items({ items, planner, keys, original, thumbs, itemId, onItem, onKeys, onRoll, rolls, name }) {
   const item = items.find((i) => i.id === itemId) ?? items[0];
   const wide = planner.kitOf(keys) > 0;
   const { t } = useI18n();
@@ -48,18 +53,18 @@ function Items({ items, planner, keys, original, thumbs, itemId, onItem, onKeys,
       <div role="radiogroup" aria-label={name} className="items">
         {items.map((i) => <ItemChip key={i.id} planner={planner} keys={keys} original={original} item={i} selected={i === item} onSelect={onItem} />)}
       </div>
-      <Head planner={planner} keys={keys} item={item} original={original} onKeys={onKeys} />
+      <Head planner={planner} keys={keys} item={item} original={original} onKeys={onKeys} onRoll={onRoll} />
       {wide && item.narrow && <p className="m-0 text-sm text-amber italic">{t('planner.wideHides')}</p>}
       {['engine', 'hud', 'doorStyle', 'hydraulics', 'nosPurge', 'neonFrame'].includes(item.id) || item.id.startsWith('audio') || item.id.startsWith('hud')
         ? <p className="m-0 text-sm text-soft italic">{t('planner.notShown')}</p>
         : null}
-      <Options key={item.id} planner={planner} keys={keys} item={item} thumbs={thumbs} onChoose={(key) => onKeys(planner.choose(item, keys, key))} />
+      <Options key={`${item.id} ${rolls}`} planner={planner} keys={keys} item={item} thumbs={thumbs} onChoose={(key) => onKeys(planner.choose(item, keys, key))} />
     </div>
   );
 }
 
 /** The four vinyl layers: which one is on top, its picture and its three colours. */
-function Vinyls({ layers, planner, keys, original, thumbs, itemId, onItem, onKeys }) {
+function Vinyls({ layers, planner, keys, original, thumbs, itemId, onItem, onKeys, onRoll, rolls }) {
   const { t } = useI18n();
   const [layerId, part = 'picture'] = (itemId ?? 'vinyl0').split(':');
   const layer = layers.find((l) => l.id === layerId) ?? layers[0];
@@ -85,6 +90,7 @@ function Vinyls({ layers, planner, keys, original, thumbs, itemId, onItem, onKey
                   {optionLabel(t, planner, l, current)}
                 </span>
               </label>
+              <button type="button" className="round" aria-label={t('planner.randomOne', { what: itemLabel(t, l) })} title={t('planner.randomHere')} onClick={() => onRoll(randomPart(planner, keys, l))}><Glyph name="dice" /></button>
               <button type="button" className="round" aria-label={`${itemLabel(t, l)}: ${t('planner.up')}`} disabled={l.layer === layers.length - 1} onClick={() => swap(l.layer, l.layer + 1)}><Glyph name="up" /></button>
               <button type="button" className="round" aria-label={`${itemLabel(t, l)}: ${t('planner.down')}`} disabled={l.layer === 0} onClick={() => swap(l.layer, l.layer - 1)}><Glyph name="down" /></button>
               <button type="button" className="round" aria-label={`${itemLabel(t, l)}: ${t('planner.remove')}`} disabled={!keys[l.slots[0]]} onClick={() => clear(l)}><Glyph name="cross" /></button>
@@ -101,14 +107,14 @@ function Vinyls({ layers, planner, keys, original, thumbs, itemId, onItem, onKey
           <span key={c.id} className="inline-flex items-center gap-1.5"><span className="dot" style={{ '--colour': swatch(planner.current(c, keys)?.rgb) }} />{t('planner.layerColour', { n: i + 1 })}</span>
         )])]}
       />
-      <Head planner={planner} keys={keys} item={item} original={original} onKeys={onKeys} title={`${itemLabel(t, layer)}${item === layer ? '' : ` · ${itemLabel(t, item)}`}`} />
-      <Options key={item.id} planner={planner} keys={keys} item={item} thumbs={thumbs} onChoose={(key) => onKeys(planner.choose(item, keys, key))} />
+      <Head planner={planner} keys={keys} item={item} original={original} onKeys={onKeys} onRoll={onRoll} title={`${itemLabel(t, layer)}${item === layer ? '' : ` · ${itemLabel(t, item)}`}`} />
+      <Options key={`${item.id} ${rolls}`} planner={planner} keys={keys} item={item} thumbs={thumbs} onChoose={(key) => onKeys(planner.choose(item, keys, key))} />
     </div>
   );
 }
 
 /** Decals: where, which layout, which position, which brand. */
-function Decals({ planner, keys, original, thumbs, itemId, onItem, onKeys }) {
+function Decals({ planner, keys, original, thumbs, itemId, onItem, onKeys, onRoll, rolls }) {
   const { t } = useI18n();
   const [placeId, spot = '0'] = (itemId ?? 'doorLeft').split(':');
   const place = DECAL_PLACES.find((p) => p.id === placeId) ?? DECAL_PLACES[3];
@@ -116,8 +122,8 @@ function Decals({ planner, keys, original, thumbs, itemId, onItem, onKeys }) {
   const layouts = planner.options(layout);
   const item = spot === 'layout' ? layout : positions[Math.min(Number(spot), positions.length - 1)] ?? layout;
   const empty = (p, button) => {
-    // The cross goes away with the decal: its slot keeps the keyboard.
-    button.parentElement.querySelector('input').focus();
+    // The cross is spent with the decal: its position takes the keyboard.
+    button.closest('.spot').querySelector('input').focus();
     onKeys(planner.choose(p, keys, 0));
   };
 
@@ -130,22 +136,32 @@ function Decals({ planner, keys, original, thumbs, itemId, onItem, onKeys }) {
         {positions.map((p) => (
           <div key={p.id} className="spot">
             <ItemChip planner={planner} keys={keys} original={original} item={p} selected={item.id === p.id} onSelect={() => onItem(`${place.id}:${p.index}`)} label={t('planner.spot', { n: p.index + 1 })} />
-            {keys[p.slots[0]] !== 0 && (
-              <button type="button" className="spot-clear" aria-label={`${t('planner.spot', { n: p.index + 1 })}: ${t('planner.remove')}`} title={t('planner.remove')} onClick={(e) => empty(p, e.currentTarget)}><Glyph name="cross" /></button>
-            )}
+            <div className="spot-tools">
+              <button type="button" className="round" aria-label={t('planner.randomOne', { what: t('planner.spot', { n: p.index + 1 }) })} title={t('planner.randomHere')} onClick={() => onRoll(randomPart(planner, keys, p))}><Glyph name="dice" /></button>
+              <button type="button" className="round" aria-label={`${t('planner.spot', { n: p.index + 1 })}: ${t('planner.remove')}`} title={t('planner.remove')} disabled={!keys[p.slots[0]]} onClick={(e) => empty(p, e.currentTarget)}><Glyph name="cross" /></button>
+            </div>
           </div>
         ))}
       </div>
-      <button type="button" className="gbtn justify-self-start text-sm" disabled={!planner.hasDecals(keys)} onClick={() => onKeys(planner.clearDecals(keys))}><Glyph name="trash" /> {t('planner.clearDecals')}</button>
-      <Head planner={planner} keys={keys} item={item} original={original} onKeys={onKeys} />
-      <Options key={item.id} planner={planner} keys={keys} item={item} thumbs={item === layout ? undefined : thumbs} onChoose={(key) => onKeys(planner.choose(item, keys, key))} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="gbtn text-sm" onClick={() => onRoll(randomPlace(planner, keys, place))}><Glyph name="dice" /> {t('planner.randomOne', { what: t(`planner.place.${place.id}`) })}</button>
+        <button type="button" className="gbtn text-sm" disabled={!planner.hasDecals(keys)} onClick={() => onKeys(planner.clearDecals(keys))}><Glyph name="trash" /> {t('planner.clearDecals')}</button>
+      </div>
+      <Head planner={planner} keys={keys} item={item} original={original} onKeys={onKeys} onRoll={onRoll} />
+      <Options key={`${item.id} ${rolls}`} planner={planner} keys={keys} item={item} thumbs={item === layout ? undefined : thumbs} onChoose={(key) => onKeys(planner.choose(item, keys, key))} />
     </div>
   );
 }
 
 export default function Picker({ category, planner, keys, original, thumbs, itemId, onItem, onKeys }) {
   const { t } = useI18n();
-  const shared = { planner, keys, original, thumbs, itemId, onItem, onKeys };
+  // After a throw the list of choices starts over, so the thrown one is in view; the buttons stay.
+  const [rolls, setRolls] = useState(0);
+  const onRoll = (next) => {
+    onKeys(next);
+    setRolls((n) => n + 1);
+  };
+  const shared = { planner, keys, original, thumbs, itemId, onItem, onKeys, onRoll, rolls };
   const found = planner.categories.find((c) => c.id === category) ?? planner.categories[0];
   if (found.id === 'vinyls') return <Vinyls layers={found.items} {...shared} />;
   if (found.id === 'decals') return <Decals {...shared} />;
