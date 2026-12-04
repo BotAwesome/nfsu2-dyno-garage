@@ -33,6 +33,13 @@ async function backup(cars, { linked = true } = {}) {
 }
 const pair = [{ group: 'career', slot: 0, carId: 'COROLLA' }, { group: 'career', slot: 1, carId: 'MIATA' }];
 
+test('a backup full of screenshots opens', async () => {
+  const shot = new Uint8Array(70 * 1024 * 1024);
+  const bytes = await makeZip({ TESTER: makeProfile(pair), 'shot.png': shot });
+  const save = await openSave(bytes, 'saves.zip', ids);
+  assert.equal(save.profiles[0].cars.length, 2);
+});
+
 test('every car of the game has a stock record', () => {
   assert.deepEqual(Object.keys(stock), ids);
   for (const id of ids) assert.equal(stock[id].keys.length, 170);

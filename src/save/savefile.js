@@ -9,7 +9,8 @@ import { dropCar, putCar, recordOf, unlockCar } from './slots.js';
 import { isLinked, isModParts, linkGarage, linkModParts } from './web.js';
 import { isZip, readZip, unpack, writeZip } from './zip.js';
 
-const MAX_UPLOAD = 64 * 1024 * 1024;
+// A backup of the browser game also holds every screenshot and magazine shot: 1 to 3 MB each.
+const MAX_UPLOAD = 512 * 1024 * 1024;
 
 /** Every slot of the garage, filled or free, in the order career 1-5, 6-10, My Cars. */
 function listSlots(bytes, garage, cars) {
