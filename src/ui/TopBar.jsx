@@ -10,7 +10,6 @@ import Glyph from './Glyph.jsx';
 
 const PAGE_NAMES = {
   tuning: ['tune', 'expert.tuning'],
-  planner: ['car', 'planner.title'],
   garage: ['editor', 'garage.title'],
   telemetry: ['telemetry', 'expert.telemetry'],
   testrun: ['flag', 'expert.testrun'],

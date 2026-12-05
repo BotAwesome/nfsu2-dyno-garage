@@ -12,7 +12,6 @@ The owner wants to do as little by hand as possible: verify against the game you
 | `npm run game:verify` | compares the rebuild with the game's own code: 31 cars × 11 upgrade sets (`tools/headless/data/report.json`), 600 random setups (`verify-tune.mjs`), 1500 tuning menu cases plus 20 transfer plans (`verify-menu.mjs`) and the garage and career writing (`verify-save.mjs`); `--show` prints the first mismatch | snapshot |
 | `npm run game:stock` | regenerates `src/data/stockcars.json` and `career.json` | snapshot |
 | `npm run game:render [-- CAR --out DIR]` | renders `src/assets/cars/*.webp` from `../CARS` (no running game) | Python, numpy, Pillow |
-| `npm run extract:planner` | writes `src/data/planner.json` (names, colours, keys; no models) from `../GLOBAL/GLOBALB.BUN` and the `../CARS` tables | unmodified game |
 | `npm run game:ask -- COROLLA "[0,0,0,3,3,0,0,3,0,0]"` | one car as the game computes it (JSON) | snapshot |
 | `npm run game:snapshot` | builds the helpers and copies the memory of the running game | game running once, VS C++ Build Tools |
 
@@ -61,6 +60,13 @@ Sliders move by 1/30 of their current range, nitrous and graph bars by 1/10; the
 | `0x599d90` / `0x5997e0` | take unique bonuses off / add them around every change |
 | `0x50fe90` | slider id to label in the language files |
 
+## Design Garage
+
+The car planner was split off on 2026-12-05 into its own project, Design Garage (`../DesignGarage`).
+`src/save/`, `src/physics/`, `src/data/`, the car pictures and `tools/headless/` exist there as copies;
+a fix in the savegame code belongs in both: compare with `git diff --no-index`. Its snapshot is a hard
+link to this one; after a new `game:snapshot` link it again.
+
 ## Car pictures (`tools/render/`)
 
 Only the rendered pictures belong in the project. Never copy, commit or publish the game's model or
@@ -68,38 +74,6 @@ texture files or anything extracted from them (meshes, textures): decided by the
 `nfs.py` reads `GEOMETRY.BIN`/`TEXTURES.BIN` (JDLZ blocks; HUFF textures are skipped), parts are found
 by the hash of their name (`<CAR>_KIT00_<PART>_A`). Car space: x forward, y left, z up; the wheel
 model shows its face towards -y. Wheel positions come from the car type table in `GlobalB.lzc`.
-
-## Car planner (`src/planner/`, `src/ui/planner/`)
-
-A car record holds 170 part keys (`records.js`); `model.js` names the slots and offers per car what the
-game offers (`GLOBALB.BUN` part table and its slot table, chunk `0x34607`). Name hash:
-`h = 0xffffffff; h = h*33 + c`, so a model or texture is `extend(partKey, suffix)`.
-
-The app ships no models. 3D (`planner/game/`) reads them from the folder the player picks, in memory
-only; without it the stage shows the car's own render. Lamp models name stand-in textures
-(`BRAKELIGHT_LEFT`, `HEADLIGHT_GLASS_RIGHT`, …) that the chosen style replaces; decal layout models name
-`DUMMY_DECAL1..8`, one quad per position, filled with the brand's `_RECT` (windows: `_WIDE`) texture;
-shared spoilers, mirrors, scoops and exhausts sit on mount markers (chunk `0x13401a`).
-
-Car shader (`planner/game/gameShader.js`): where the chosen folder is the whole game folder, the car
-effect is read from `speed2.exe` and translated to GLSL in memory, with the light materials of
-`GLOBALB.BUN` and the garage's environment cube of `FRONTEND/PLATFORMS/Crib01.BIN` (camera space); the
-light coefficients are ours. `garage.js` draws that platform file's models (24 byte points with baked
-colour) around the car. Never put the shader, a listing or a translation
-of it into the project: tests use made-up instructions.
-
-Rims are offered by tyre size: byte `0xdc` of the car type table (23 to 34), not the stock rim's value.
-Brakes are slot 27 only; cars the game saved keep slot 28 at the dealer's part.
-
-`design.js` is the shared JSON (car, look slots, name, author); `readDesign` only lets through keys the
-car offers, so a stranger's file cannot put anything else into a savegame. `random.js` throws looks from
-the same offers. The opened savegame (`save/session.js`) and the game folder handle are kept in
-IndexedDB (`keep.js`); the planner's state in localStorage.
-
-`tools/headless/verify-planner.mjs` (part of `game:verify`) writes random looks into synthetic profiles
-and loads them with the game's own loader. How a planned car looks in the running game is not checked.
-A browser check can stand in for the folder dialog with a made-up `window.showDirectoryPicker` that
-reads `CARS/` through a local read-only server.
 
 ## Savegames (`src/save/`)
 
@@ -127,17 +101,13 @@ scripted browser check has to dispatch it on the closed dialog.
 
 The desktop target is a 1920×1080 monitor: at 125 % Windows scaling (what the owner uses) that is
 about 1536×826 CSS px, at 100 % about 1920×950. The tuning page of the simple view should fit both
-without scrolling. Only the page scrolls: no column gets a scrollbar of its own. The exception is the
-planner (`.page-fit`): it fills the window and only its list of choices (`.plan-scroll`) scrolls; under
-32rem of height it becomes an ordinary page. Button classes sit in `@layer components`, so utilities on
+without scrolling. Only the page scrolls: no column gets a scrollbar of its own. Button classes sit in `@layer components`, so utilities on
 a button win.
 Pages are chosen by the address hash (`src/ui/usePage.js`).
 
 Phone means narrower than 48rem (`PHONE` in `src/ui/useMedia.js`, the same width in `src/index.css`): pages
 as a bottom bar, the dyno buttons docked above it (a portal, because a blurred window would trap a
-fixed bar). Check 320 and 375 px. The planner is three columns from 80rem, car and choices side by side
-from 56rem, stacked below; on a phone its categories are one row of symbols and the stage keeps only the
-button that closes the folder.
+fixed bar). Check 320 and 375 px.
 
 The owner wants no stock emoji: symbols come from `src/ui/Glyph.jsx`, the logo from `src/ui/Logo.jsx`.
 Texts stay short.
