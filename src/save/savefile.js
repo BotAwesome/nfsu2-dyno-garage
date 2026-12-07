@@ -4,9 +4,9 @@ import {
   isGarageFile1, isGarageFile2, readGarageSlot, readMoney, readSlot, SaveError, writeCar, writeGarageCar, writeMoney,
 } from './profile.js';
 import { completeCareer, showShops } from './career.js';
-import { allOwned } from './records.js';
-import { dropCar, putCar, recordOf, unlockCar } from './slots.js';
-import { isLinked, isModParts, isWebBackup, linkGarage, linkModParts } from './web.js';
+import { allOwned, nameHash } from './records.js';
+import { dropCar, handleName, putCar, recordOf, unlockCar } from './slots.js';
+import { customCars, isLinked, isModParts, isWebBackup, linkGarage, linkModParts, writeCustomCar } from './web.js';
 import { isZip, readZip, unpack, writeZip } from './zip.js';
 
 // A backup of the browser game also holds every screenshot and magazine shot: 1 to 3 MB each.
@@ -27,6 +27,27 @@ function listSlots(bytes, garage, garage2, cars) {
   return [...block('career'), ...extra, ...extra2, ...block('myCars')];
 }
 
+// Stock part keys of the custom cars of nfsu2.xyz by car name, set by the app (data/custom.js).
+let customStock = {};
+/** `stock`: { [custom car]: { keys, base: name of the car it is built on, record: that car's entry of data/stockcars.json } }. */
+export const registerCustomCars = (stock) => { customStock = stock; };
+
+/**
+ * A car the profile holds as its base car is a custom car when MODPARTS.DAT says so: it then has the custom car's
+ * name and part keys (its stock ones, with the changed parts of MODPARTS.DAT on top) and is read only here.
+ */
+function withCustom(cars, mods) {
+  const byHash = new Map(Object.keys(customStock).map((id) => [nameHash(id), id]));
+  return cars.map((car) => {
+    const found = mods(car.group)?.get(nameHash(handleName(car.group, car.slot)));
+    const id = found && byHash.get(found.car);
+    if (!id || nameHash(car.carId ?? '') !== found.base) return car;
+    const keys = customStock[id].keys.slice();
+    for (const [slot, key] of found.overrides) if (slot < keys.length && key) keys[slot] = key;
+    return { ...car, carId: id, keys, custom: { base: car.carId, recordKeys: car.keys } };
+  });
+}
+
 /**
  * One profile with the files beside it: { path, bytes, garage?, garage2?: { path, bytes, linked }, modparts?, modparts2?: { path, bytes } }.
  * GARAGE2.DAT and MODPARTS2.DAT are slots 11-20 of nfsu2.xyz.
@@ -35,7 +56,10 @@ function describe(files, carIds) {
   const { path, bytes, garage, garage2, modparts, modparts2 } = files;
   checkProfile(bytes);
   // A GARAGE.DAT of other cars is not the browser game's garage any more: leave its cars alone.
-  const cars = [...readCars(bytes, carIds), ...(garage?.linked ? readGarageCars(garage.bytes, carIds) : []), ...(garage2?.linked ? readGarageCars(garage2.bytes, carIds) : [])];
+  const plain = [...readCars(bytes, carIds), ...(garage?.linked ? readGarageCars(garage.bytes, carIds) : []), ...(garage2?.linked ? readGarageCars(garage2.bytes, carIds) : [])];
+  const mine = customCars(modparts?.bytes);
+  const second = customCars(modparts2?.bytes);
+  const cars = withCustom(plain, (group) => (group === 'extra2' ? second : mine));
   return {
     changed: false, garageChanged: false, garage2Changed: false, modpartsChanged: false, modparts2Changed: false,
     ...files,
@@ -115,6 +139,7 @@ function apply(save, path, change, carIds) {
 
 /** Writes changes of one car and returns the updated save; the opened one stays as it was. */
 export function changeCar(save, path, car, changes, carIds) {
+  if (car.custom && changes.keys) throw new SaveError('save.customCar');
   return apply(save, path, (files) => {
     if (!car.group.startsWith('extra')) return { ...files, profile: writeCar(files.profile, car, changes) };
     const name = car.group === 'extra2' ? 'garage2' : 'garage';
@@ -131,7 +156,22 @@ export const putStockCar = (save, path, { group, slot }, carId, stock, carIds) =
  * Gives a saved car a planned look (its 170 part keys); with `unlock` its parts also count as bought.
  * `target` is a car of the save, or { group, slot, carId, stock } to put a new car into that slot first.
  */
+/** Puts a custom car's look into a slot: the base car as the profile's car, the rest in MODPARTS.DAT. */
+function putCustomLook(save, path, target, keys, carIds) {
+  const custom = customStock[target.carId];
+  const slot = save.profiles.find((p) => p.path === path).cars.find((c) => c.key === `${target.group}:${target.slot}`);
+  let next = save;
+  if (!(slot?.custom && slot.carId === target.carId)) next = putStockCar(next, path, target, custom.base, custom.record, carIds);
+  const field = target.group === 'extra2' ? 'modparts2' : 'modparts';
+  const profile = next.profiles.find((p) => p.path === path);
+  if (!profile[field]) throw new SaveError('save.customCar');
+  const bytes = writeCustomCar(profile[field].bytes, nameHash(handleName(target.group, target.slot)), { car: nameHash(target.carId), base: nameHash(custom.base), keys, stock: custom.keys, record: recordOf({ profile: profile.bytes, garage: profile.garage?.bytes, garage2: profile.garage2?.bytes }, target.group, target.slot) });
+  const profiles = next.profiles.map((p) => (p.path !== path ? p : describe({ ...p, [field]: { ...p[field], bytes }, [`${field}Changed`]: true }, carIds)));
+  return { ...next, profiles };
+}
+
 export function putLook(save, path, target, keys, { unlock = false } = {}, carIds) {
+  if (customStock[target.carId]) return putCustomLook(save, path, target, keys, carIds);
   let next = save;
   if (target.stock) next = putStockCar(next, path, target, target.carId, target.stock, carIds);
   const car = next.profiles.find((p) => p.path === path).cars.find((c) => c.key === `${target.group}:${target.slot}`);

@@ -94,6 +94,8 @@ export function sanitizePrefs(raw, preferred) {
     chosen,
     units: raw?.units in UNITS ? raw.units : 'metric',
     view: raw?.view === 'expert' ? 'expert' : 'simple',
+    // null until the player says which game they edit.
+    version: raw?.version === 'original' || raw?.version === 'revived' ? raw.version : null,
   };
 }
 

@@ -111,3 +111,10 @@ fixed bar). Check 320 and 375 px.
 
 The owner wants no stock emoji: symbols come from `src/ui/Glyph.jsx`, the logo from `src/ui/Logo.jsx`.
 Texts stay short.
+
+## Versions and custom cars (Underground 2 Revived)
+
+Same as in Design Garage: `prefs.version` (`original` | `revived`, asked once, `VersionAsk.jsx`), and the custom cars of
+Revived (S2000, Integra, Impreza 2.5 RS) are read from `MODPARTS.DAT` (`save/web.js`, `savefile.js`): the profile holds
+them as their base car, here they get their own name and are tuned as that base car (`physicsId`). The savegame code is
+shared with Design Garage; copy fixes both ways.

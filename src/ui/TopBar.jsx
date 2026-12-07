@@ -39,6 +39,16 @@ export default function TopBar({ prefs, onPrefs, pages, page, garage }) {
     const field = (name, control) => (named ? <label className="grid gap-1 text-sm italic">{t(name)}{control}</label> : control);
     return (
       <>
+        {field('header.version', (
+          <div role="radiogroup" aria-label={t('header.version')} className="chips">
+            {['original', 'revived'].map((v) => (
+              <label key={v} className="chip">
+                <input type="radio" className="sr-only" name="version" checked={prefs.version === v} onChange={() => onPrefs({ version: v })} />
+                {t(`version.${v}`)}
+              </label>
+            ))}
+          </div>
+        ))}
         {field('header.language', (
           <select aria-label={t('header.language')} value={prefs.lang} onChange={(e) => onPrefs({ lang: e.target.value, chosen: true })}>
             {LANGUAGES.map((l) => <option key={l.code} value={l.code} lang={l.code}>{l.name}</option>)}

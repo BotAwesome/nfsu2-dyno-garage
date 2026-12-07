@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { analyze, signature, snapshot } from './analyze.js';
 import { copyTunes, freeSources } from './copytune.js';
 import game from './data/game.json';
@@ -25,6 +25,8 @@ import Tuning from './ui/expert/Tuning.jsx';
 import { Window } from './ui/kit.jsx';
 import QuickTune from './ui/QuickTune.jsx';
 import TopBar from './ui/TopBar.jsx';
+import VersionAsk from './ui/VersionAsk.jsx';
+import { VersionContext } from './ui/version.js';
 import Welcome from './ui/Welcome.jsx';
 import Transfer from './ui/Transfer.jsx';
 import { useGarage } from './ui/useGarage.js';
@@ -51,6 +53,11 @@ function Garage({ prefs, onPrefs }) {
   const [dock, setDock] = useState(null); // bottom of a phone screen, for the main buttons
   const phone = useMedia(PHONE);
   const garage = useGarage(game);
+  // A backup of nfsu2.xyz means the player is on Revived: switch there, whatever was chosen.
+  const web = !!garage.file?.save.web;
+  useEffect(() => {
+    if (web) onPrefs({ version: 'revived' });
+  }, [web, onPrefs]);
   // While a car from the savegame is edited it replaces the free setup, which stays untouched.
   const editing = garage.edit;
   const config = editing ? editing.config : store.current;
@@ -260,13 +267,14 @@ function Garage({ prefs, onPrefs }) {
       <footer className="px-2 py-4 text-center text-xs text-soft italic">{t('footer.source')}</footer>
       {/* Outside every window: their blur would hold a fixed bar inside them. */}
       {phone && page === 'tuning' && <div className="dock" ref={setDock} />}
-      <Welcome />
+      {prefs.version ? <Welcome /> : <VersionAsk onPick={(version) => onPrefs({ version })} />}
     </div>
   );
 }
 
 export default function App() {
   const [prefs, setPrefs] = useState(loadPrefs);
+  const onPrefs = useCallback((patch) => setPrefs((p) => ({ ...p, ...patch })), []);
   const i18n = useMemo(() => createI18n(prefs.lang, prefs.units), [prefs.lang, prefs.units]);
 
   useEffect(() => {
@@ -276,7 +284,9 @@ export default function App() {
 
   return (
     <I18nContext value={i18n}>
-      <Garage prefs={prefs} onPrefs={(patch) => setPrefs((p) => ({ ...p, ...patch }))} />
+      <VersionContext value={prefs.version ?? 'revived'}>
+        <Garage prefs={prefs} onPrefs={onPrefs} />
+      </VersionContext>
     </I18nContext>
   );
 }

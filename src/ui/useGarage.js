@@ -5,11 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 import career from '../data/career.json';
 import stockCars from '../data/stockcars.json';
 import { forget, keep, recall } from '../keep.js';
-import { changesFor, editTunes, hasChanges, openCar, switchCarMode, withTunes } from '../save/garage.js';
-import { changeCar, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../save/savefile.js';
+import { CUSTOM_IDS, BASE_OF } from '../data/custom.js';
+import { changesFor, editTunes, hasChanges, openCar, switchCarMode, withTunes, physicsId } from '../save/garage.js';
+import { changeCar, registerCustomCars, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../save/savefile.js';
 import { packSession, unpackSession } from '../save/session.js';
 import { SaveError } from '../save/errors.js';
 import { download } from './download.js';
+
+registerCustomCars(Object.fromEntries(CUSTOM_IDS.map((id) => [id, { keys: [], base: BASE_OF[id] }])));
 
 const KEPT = 'savegame';
 
@@ -26,7 +29,7 @@ function carryOver(save, edit) {
 }
 
 export function useGarage(game) {
-  const carIds = game.original.cars.map((c) => c.id);
+  const carIds = [...game.original.cars.map((c) => c.id), ...CUSTOM_IDS];
   // { save, saved, original, handle, disk, backedUp, profile, dirty }: `saved` is the savegame as
   // opened or last written, `dirty` says that the garage was changed since.
   const [file, setFile] = useState(null);
@@ -127,7 +130,7 @@ export function useGarage(game) {
     .filter((slot) => slot.car && carIds.includes(slot.car.carId) && !(edit?.path === profile.path && edit.car.key === slot.key))
     .map((slot) => {
       const kept = drafts[draftId(profile.path, slot.key)] ?? openCar(game, datasetName, slot.car);
-      return { key: `save|${slot.key}`, slot, carId: slot.car.carId, tunes: editTunes(kept) };
+      return { key: `save|${slot.key}`, slot, carId: physicsId(slot.car), tunes: editTunes(kept) };
     });
 
   const revert = () => {

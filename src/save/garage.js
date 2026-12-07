@@ -7,10 +7,13 @@ import { bytesFromTune, tuneFromBytes } from './tune.js';
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const uniquesFromFlags = (flags) => Object.fromEntries(UNIQUES.filter((name) => flags[TYPES.indexOf(name)]).map((name) => [name, true]));
 
+/** A custom car of nfsu2.xyz drives, and is tuned, as the car it is built on. */
+export const physicsId = (car) => car.custom?.base ?? car.carId;
+
 /** The setup for one race type of a saved car. */
 function setupFor(game, datasetName, car, parts, uniques, mode, tune) {
   return {
-    carId: car.carId, dataset: datasetName, mode,
+    carId: physicsId(car), dataset: datasetName, mode,
     levels: levelsOf(game[datasetName], parts), parts, uniques, sandbox: false,
     tune: tune ?? emptyTune(),
   };
@@ -45,7 +48,7 @@ export function changesFor(game, edit) {
 
   const parts = [...(config.parts ?? installedParts(dataset, config.levels))].sort((a, b) => a - b);
   if (!sameList(parts, car.parts)) {
-    const model = dataset.cars.find((c) => c.id === car.carId);
+    const model = dataset.cars.find((c) => c.id === physicsId(car));
     changes.parts = parts;
     changes.levels = buildBase(model, dataset, config.levels, parts).typeLevels.map(Math.fround);
   }

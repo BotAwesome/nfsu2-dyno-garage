@@ -171,9 +171,15 @@ test('all keys used in the source exist', () => {
 });
 
 test('language and unit preferences fall back to English and game units', () => {
-  assert.deepEqual(sanitizePrefs(null, []), { lang: 'en', chosen: false, units: 'metric', view: 'simple' });
-  assert.deepEqual(sanitizePrefs({ lang: 'xx', units: 'x', view: 'expert' }, ['ja-JP']), { lang: 'en', chosen: false, units: 'metric', view: 'expert' });
+  assert.deepEqual(sanitizePrefs(null, []), { lang: 'en', chosen: false, units: 'metric', view: 'simple', version: null });
+  assert.deepEqual(sanitizePrefs({ lang: 'xx', units: 'x', view: 'expert' }, ['ja-JP']), { lang: 'en', chosen: false, units: 'metric', view: 'expert', version: null });
   assert.equal(createI18n('en', 'imperial').power(100, 0), '134 hp');
   assert.equal(createI18n('de', 'ps').power(100, 1), '136,0 PS');
   assert.equal(createI18n('de', 'metric').t('level.1'), 'Stufe 1');
+});
+
+test('the version is unset until the player picks one, and only the two known ones are kept', () => {
+  assert.equal(sanitizePrefs({ version: 'revived' }).version, 'revived');
+  assert.equal(sanitizePrefs({ version: 'original' }).version, 'original');
+  assert.equal(sanitizePrefs({ version: 'x' }).version, null);
 });

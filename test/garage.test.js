@@ -206,3 +206,20 @@ test('slots 11-20 live in GARAGE2.DAT of nfsu2.xyz and bind to the profile like 
   const back = removeCar(out, out.profiles[0].path, { group: 'extra2', slot: 4 }, ids);
   assert.equal(carAt(back, 'extra2:4'), null);
 });
+
+test('a custom car of nfsu2.xyz shows with its own name and is tuned as its base car', async () => {
+  const { physicsId } = await import('../src/save/garage.js');
+  const { nameHash } = await import('../src/save/records.js');
+  const { customCars } = await import('../src/save/web.js');
+  const entry = new Uint8Array(32);
+  const v = new DataView(entry.buffer);
+  [nameHash('CAREER_SLOT_1'), nameHash('HS2000'), nameHash('RSX'), 0, 7].forEach((w, i) => v.setUint32(i * 4, w, true));
+  v.setUint32(28, 12, true);
+  const file = new Uint8Array(16 + 32);
+  const f = new DataView(file.buffer);
+  f.setUint32(0, 0x504d324e, true); f.setUint32(4, 1, true); f.setUint32(8, 1, true);
+  file.set(entry, 16);
+  assert.equal(customCars(file).get(nameHash('CAREER_SLOT_1')).base, nameHash('RSX'));
+  assert.equal(physicsId({ carId: 'HS2000', custom: { base: 'RSX' } }), 'RSX');
+  assert.equal(physicsId({ carId: 'RSX' }), 'RSX');
+});
