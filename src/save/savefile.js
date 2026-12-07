@@ -1,7 +1,7 @@
 // What the player drops in: a single profile file (PC) or a backup ZIP (nfsu2.xyz).
 import {
   checkProfile, editProfile, GARAGE_SLOTS, garageSlots, GROUPS, isGarageFile, isProfile, PROFILE_SIZE, profileName, readCars, readGarageCars,
-  isGarageFile1, isGarageFile2, newGarageFile, readGarageSlot, readMoney, readSlot, SaveError, writeCar, writeGarageCar, writeMoney,
+  isGarageFile1, isGarageFile2, newGarageFile, readGarageSlot, readMoney, readSlot, renameProfile, SaveError, writeCar, writeGarageCar, writeMoney,
 } from './profile.js';
 import { completeCareer, setRaces, setStage, showShops } from './career.js';
 import { allOwned, nameHash } from './records.js';
@@ -325,6 +325,43 @@ export function relinkGarage(save, path, carIds) {
     return describe({ path, bytes: p.bytes, garage, garage2, modparts: p.modparts, modparts2: p.modparts2, changed: p.changed, garageChanged: true, garage2Changed: p.garage2Changed || garage2 !== p.garage2, modpartsChanged: p.modpartsChanged, modparts2Changed: p.modparts2Changed }, carIds);
   });
   return { ...save, profiles };
+}
+
+const folderOf = (path) => path.slice(0, path.lastIndexOf('/') + 1);
+
+/** The names a profile of nfsu2.xyz may have: the same short names the game takes. */
+export const validProfileName = (name) => /^[A-Za-z0-9_-]([A-Za-z0-9 _-]{0,5}[A-Za-z0-9_-])?$/.test(name);
+
+/** Removes a profile with everything in its folder from a backup; one profile always stays. */
+export function deleteProfile(save, path) {
+  if (save.type !== 'zip') throw new SaveError('save.notBackup');
+  if (save.profiles.length < 2) throw new SaveError('save.lastProfile');
+  const folder = folderOf(path);
+  return { ...save, entries: save.entries.filter((e) => !e.name.startsWith(folder)), profiles: save.profiles.filter((p) => p.path !== path) };
+}
+
+/** Adds a second copy of a profile under a new name, with its GARAGE.DAT, MODPARTS.DAT and the other files of its folder. */
+export function duplicateProfile(save, path, name, carIds) {
+  if (save.type !== 'zip') throw new SaveError('save.notBackup');
+  if (!validProfileName(name)) throw new SaveError('save.badName');
+  const from = profileOf(save, path);
+  const folder = folderOf(path);
+  const parent = folderOf(folder.slice(0, -1));
+  const target = `${parent}${name}/`;
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  if (save.profiles.some((p) => same(p.name, name)) || save.entries.some((e) => same(e.name.slice(0, target.length), target))) throw new SaveError('save.nameTaken');
+  const moved = (file) => file && { ...file, path: `${target}${file.path.slice(folder.length)}` };
+  const bytes = renameProfile(from.bytes, name);
+  const content = new Map([[path, bytes]]);
+  for (const field of ['garage', 'garage2', 'modparts', 'modparts2']) if (from[field]) content.set(from[field].path, from[field].bytes);
+  const copies = save.entries.filter((e) => e.name.startsWith(folder)).map((e) => {
+    const to = e.name === path ? `${target}${name}` : `${target}${e.name.slice(folder.length)}`;
+    return content.has(e.name) ? newEntry(to, content.get(e.name), e.time) : { ...e, name: to, nameBytes: new TextEncoder().encode(to) };
+  });
+  const copy = describe({
+    path: `${target}${name}`, bytes, garage: moved(from.garage), garage2: moved(from.garage2), modparts: moved(from.modparts), modparts2: moved(from.modparts2), web: save.web,
+  }, carIds);
+  return { ...save, entries: [...save.entries, ...copies], profiles: [...save.profiles, copy] };
 }
 
 /** The file to hand back to the player, in the same format as the one opened. */

@@ -5,7 +5,7 @@ import { careerRaces, careerState } from '../src/save/career.js';
 import { changesFor, openCar } from '../src/save/garage.js';
 import { checkProfile, DATA, GROUPS, nameHash } from '../src/save/profile.js';
 import { newRecord } from '../src/save/records.js';
-import { changeCar, changeRaces, changeStage, copyCar, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, resetCar, revealShops, setMoney, swapCars, unlockParts } from '../src/save/savefile.js';
+import { changeCar, changeRaces, changeStage, copyCar, deleteProfile, duplicateProfile, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, resetCar, revealShops, setMoney, swapCars, unlockParts } from '../src/save/savefile.js';
 import { customColours, fingerprint, identityTag, isLinked } from '../src/save/web.js';
 import { readZip } from '../src/save/zip.js';
 import { handleOf, makeGarage, makeGarage2, makeModParts, makeProfile, makeZip, reseal, STOCK_HANDLE } from './synthetic.js';
@@ -359,4 +359,51 @@ test('a backup without GARAGE.DAT or GARAGE2.DAT still shows all 20 slots, and t
   assert.equal(view(again.profiles[0].garage2.bytes).getUint32(32 + 2 * 0x7f2 + 4, true), handleOf(12));
   const plain = await openSave(makeProfile(pair), 'TESTER', ids);
   assert.equal(plain.profiles[0].slots.length, 5 + 20);
+});
+
+test('a backup without GARAGE.DAT or GARAGE2.DAT still shows all 20 slots, and the files are made with the first car in them', async () => {
+  const bytes = await makeZip({ TESTER: makeProfile(pair), 'settings.ini': new Uint8Array([35, 10]), 'MODPARTS.DAT': makeModParts([handleOf(0)]) });
+  const save = await openSave(bytes, 'saves.zip', ids);
+  const { slots } = save.profiles[0];
+  assert.equal(slots.length, 5 + 5 + 10 + 20);
+  assert.deepEqual(slots.filter((s) => s.group === 'extra2').map((s) => s.slot), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const path = save.profiles[0].path;
+  const next = putStockCar(save, path, { group: 'extra2', slot: 2 }, 'RX8', stock.RX8, ids);
+  assert.equal(carAt(next, 'extra2:2').carId, 'RX8');
+  assert.ok(next.profiles[0].garage.linked && next.profiles[0].garage2.linked);
+  const out = await exportSave(next);
+  const names = readZip(out).map((e) => e.name);
+  assert.ok(names.some((n) => n.endsWith('/GARAGE.DAT')) && names.some((n) => n.endsWith('/GARAGE2.DAT')));
+  const again = await openSave(out, 'saves.zip', ids);
+  assert.equal(carAt(again, 'extra2:2').carId, 'RX8');
+  assert.equal(again.profiles[0].slots.filter((s) => s.group === 'extra' || s.group === 'extra2').length, 15);
+  assert.equal(again.profiles[0].slots.find((s) => s.key === 'extra:0').locked, false);
+  // The handle of a slot is the one the game gives it, and a plain profile has no such slots.
+  assert.equal(view(again.profiles[0].garage2.bytes).getUint32(32 + 2 * 0x7f2 + 4, true), handleOf(12));
+  const plain = await openSave(makeProfile(pair), 'TESTER', ids);
+  assert.equal(plain.profiles[0].slots.length, 5 + 20);
+});
+
+test('a profile of a backup can be copied under a new name and removed again', async () => {
+  const save = await backup(pair);
+  const path = save.profiles[0].path;
+  const twin = duplicateProfile(save, path, 'TWIN', ids);
+  assert.equal(twin.profiles.length, 2);
+  assert.equal(twin.profiles[1].name, 'TWIN');
+  const out = await exportSave(twin);
+  const names = readZip(out).map((e) => e.name);
+  for (const file of ['TWIN', 'GARAGE.DAT', 'MODPARTS.DAT']) assert.ok(names.some((n) => n.endsWith(`TWIN/${file}`)), file);
+  const again = await openSave(out, 'saves.zip', ids);
+  assert.equal(again.profiles.length, 2);
+  const copy = again.profiles.find((p) => p.name === 'TWIN');
+  assert.ok(copy.garage.linked);
+  assert.deepEqual(copy.cars.map((c) => c.carId), save.profiles[0].cars.map((c) => c.carId));
+  assert.throws(() => duplicateProfile(save, path, 'tester', ids), { key: 'save.nameTaken' });
+  assert.throws(() => duplicateProfile(save, path, 'TOO LONG NAME', ids), { key: 'save.badName' });
+  assert.throws(() => duplicateProfile(save, path, '../X', ids), { key: 'save.badName' });
+  const gone = deleteProfile(twin, twin.profiles[1].path);
+  assert.equal(gone.profiles.length, 1);
+  assert.ok(readZip(await exportSave(gone)).every((e) => !e.name.includes('TWIN')));
+  assert.throws(() => deleteProfile(save, path), { key: 'save.lastProfile' });
+  await assert.rejects(async () => deleteProfile(await openSave(makeProfile(pair), 'TESTER', ids), 'TESTER'), { key: 'save.notBackup' });
 });

@@ -7,7 +7,7 @@ import stockCars from '../data/stockcars.json';
 import { forget, keep, recall } from '../keep.js';
 import { CUSTOM_IDS, BASE_OF } from '../data/custom.js';
 import { changesFor, editTunes, hasChanges, openCar, switchCarMode, withTunes, physicsId } from '../save/garage.js';
-import { changeCar, changeRaces, changeStage, copyCar, registerCustomCars, resetCar, swapCars, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../save/savefile.js';
+import { changeCar, changeRaces, deleteProfile, duplicateProfile, changeStage, copyCar, registerCustomCars, resetCar, swapCars, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../save/savefile.js';
 import { packSession, unpackSession } from '../save/session.js';
 import { SaveError } from '../save/errors.js';
 import { download } from './download.js';
@@ -180,6 +180,27 @@ export function useGarage(game) {
     }
   };
 
+  /** Changes the set of profiles of a backup. `run` answers the changed save, `select` the path of the profile to show. */
+  const manage = (run, select, done) => {
+    try {
+      const save = run(file.save);
+      const index = Math.max(0, save.profiles.findIndex((p) => p.path === select(save)));
+      const edits = {};
+      for (const [id, draft] of Object.entries(drafts)) {
+        const moved = carryOver(save, draft);
+        if (moved) edits[id] = moved;
+      }
+      setEdit(edit && carryOver(save, edit));
+      setDrafts(edits);
+      setFile((f) => ({ ...f, save, profile: index, dirty: true }));
+      setMessage(done);
+      return null;
+    } catch (error) {
+      fail(error);
+      return problem(error);
+    }
+  };
+
   const garageActions = {
     addCar: (slot, carId, done) => act((save, path) => putStockCar(save, path, slot, carId, stockCars[carId], carIds), done, slot.key),
     /** Puts a copy of the car of slot `from` into slot `to` and starts tuning the copy. */
@@ -187,6 +208,9 @@ export function useGarage(game) {
     swapCars: (a, b, done) => act((save, path) => swapCars(save, path, a, b, carIds), done, undefined, [a.key, b.key]),
     /** The dealer's car again in the same slot. */
     resetCar: (slot, done) => act((save, path) => resetCar(save, path, slot, stockCars[slot.car.carId], carIds), done, slot.key),
+    /** Adds a copy of the shown profile under `name`; answers null or the message of what went wrong. */
+    duplicateProfile: (name, done) => manage((save) => duplicateProfile(save, profile.path, name, carIds), (save) => save.profiles.at(-1).path, done),
+    deleteProfile: (done) => manage((save) => deleteProfile(save, profile.path), (save) => save.profiles[0].path, done),
     removeCar: (slot, done) => act((save, path) => removeCar(save, path, slot, carIds), done),
     unlock: (slots, done) => act((save, path) => unlockParts(save, path, slots, carIds), done),
     setMoney: (money, done) => act((save, path) => setMoney(save, path, money, carIds), done),
@@ -205,7 +229,7 @@ export function useGarage(game) {
 
   /** Forgets everything changed since the savegame was opened or last written. */
   const discard = () => {
-    setFile((f) => ({ ...f, save: f.saved, dirty: false }));
+    setFile((f) => ({ ...f, save: f.saved, dirty: false, profile: Math.min(f.profile, f.saved.profiles.length - 1) }));
     setEdit(null);
     setDrafts({});
     setMessage(['garage.discarded']);

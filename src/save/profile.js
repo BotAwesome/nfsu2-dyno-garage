@@ -66,6 +66,14 @@ export function checkProfile(bytes) {
   if (v.getUint32(0x1c, true) !== VERSION) throw new SaveError('save.version');
 }
 
+/** A copy of the profile under another name (the 16 bytes of the name), with new checksums. */
+export function renameProfile(bytes, name) {
+  return editProfile(bytes, (out) => {
+    out.fill(0, DATA + NAME_AT, DATA + NAME_AT + 16);
+    out.set([...name].map((c) => c.charCodeAt(0)), DATA + NAME_AT);
+  });
+}
+
 export function profileName(bytes) {
   let name = '';
   for (let i = DATA + NAME_AT; i < DATA + NAME_AT + 16 && bytes[i]; i++) name += String.fromCharCode(bytes[i]);
