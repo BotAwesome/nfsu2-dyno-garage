@@ -1,7 +1,7 @@
 // Money, unlocking and career progress of the opened profile.
 import { useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n/react.js';
-import { careerState, LAST_STAGE } from '../save/career.js';
+import { careerRaces, careerState, LAST_STAGE } from '../save/career.js';
 import { MAX_MONEY } from '../save/profile.js';
 import Modal, { autofocus } from './Modal.jsx';
 import Glyph from './Glyph.jsx';
@@ -66,6 +66,62 @@ function Money({ garage }) {
   );
 }
 
+/** The story stage and the races of each stage, one by one. */
+function Story({ garage }) {
+  const { t } = useI18n();
+  const id = useId();
+  const { profile, career } = garage;
+  const { stage, stages, photos } = careerRaces(profile.bytes, career);
+  const stageName = (n) => t(n === 0 ? 'garage.stageStart' : n === LAST_STAGE ? 'garage.stageEnd' : 'garage.stageOption', { n });
+  const kinds = { 1: 'garage.raceUrl', 2: 'garage.raceSponsor', 3: 'garage.race' };
+
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-1">
+        <label htmlFor={id} className="font-semibold italic">{t('garage.stage')}</label>
+        <select id={id} className="justify-self-start" value={stage} onChange={(e) => garage.setStage(Number(e.target.value), ['garage.done.stage', { stage: stageName(Number(e.target.value)) }])}>
+          {Array.from({ length: LAST_STAGE + 1 }, (_, n) => <option key={n} value={n}>{stageName(n)}</option>)}
+        </select>
+        <p className="m-0 text-xs text-soft italic">{t('garage.stageHint')}</p>
+      </div>
+      <details className="grid gap-2">
+        <summary className="cursor-pointer font-semibold italic">{t('garage.races')}</summary>
+        <p className="m-0 mt-2 text-xs text-soft italic">{t('garage.racesHint')}</p>
+        {stages.map(({ stage: n, races }) => {
+          const won = races.filter((r) => r.won).length;
+          const count = {};
+          return (
+            <section key={n} className="grid gap-1" aria-label={stageName(n)}>
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="subtitle m-0 mr-auto">{stageName(n)} · {t('garage.racesCount', { won, total: races.length })}</h4>
+                <button type="button" className="gbtn text-sm" disabled={won === races.length} onClick={() => garage.setRaces(n, true, ['garage.done.races'])}>{t('garage.winAll')}</button>
+                <button type="button" className="gbtn text-sm" disabled={won === 0} onClick={() => garage.setRaces(n, false, ['garage.done.races'])}>{t('garage.openAll')}</button>
+              </div>
+              <ul className="m-0 grid list-none grid-cols-3 gap-1 p-0 @2xl:grid-cols-6">
+                {races.map((race) => {
+                  count[race.kind] = (count[race.kind] ?? 0) + 1;
+                  return (
+                    <li key={race.hash} className="grid">
+                      <button type="button" className="gbtn px-2 py-1 text-sm" aria-pressed={race.won} onClick={() => garage.setRaces([race.hash], !race.won, null)}>
+                        {race.won && <Glyph name="trophy" />} {t(kinds[race.kind])} {count[race.kind]}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 className="subtitle m-0 mr-auto">{t('garage.photos', { won: photos.won, total: photos.total })}</h4>
+          <button type="button" className="gbtn text-sm" disabled={photos.won === photos.total} onClick={() => garage.setRaces('photos', true, ['garage.done.races'])}>{t('garage.winAll')}</button>
+          <button type="button" className="gbtn text-sm" disabled={photos.won === 0} onClick={() => garage.setRaces('photos', false, ['garage.done.races'])}>{t('garage.openAll')}</button>
+        </div>
+      </details>
+    </div>
+  );
+}
+
 export default function CareerPanel({ garage }) {
   const { t } = useI18n();
   const [finishing, setFinishing] = useState(false);
@@ -93,6 +149,8 @@ export default function CareerPanel({ garage }) {
           <p className="m-0 text-xs text-soft italic">{t('garage.finishHint')}</p>
         </div>
       </div>
+
+      <Story garage={garage} />
 
       {finishing && (
         <Modal title={t('garage.finishTitle')} onClose={() => setFinishing(false)}>

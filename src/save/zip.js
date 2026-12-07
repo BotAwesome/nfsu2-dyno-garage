@@ -80,6 +80,11 @@ export function zipCrc(bytes) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+/** A file for `writeZip` that is not in the archive yet; `time` is the DOS time of a neighbouring file. */
+export function newEntry(name, content, time = 0) {
+  return { name, nameBytes: new TextEncoder().encode(name), flags: 0, method: 0, time, crc: zipCrc(content), size: content.length, data: content };
+}
+
 /** Builds a new archive; `replaced` maps entry names to their new content. */
 export async function writeZip(entries, replaced = new Map()) {
   const files = [];

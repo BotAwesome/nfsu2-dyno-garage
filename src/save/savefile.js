@@ -1,19 +1,19 @@
 // What the player drops in: a single profile file (PC) or a backup ZIP (nfsu2.xyz).
 import {
-  checkProfile, editProfile, garageSlots, GROUPS, isGarageFile, isProfile, PROFILE_SIZE, profileName, readCars, readGarageCars,
-  isGarageFile1, isGarageFile2, readGarageSlot, readMoney, readSlot, SaveError, writeCar, writeGarageCar, writeMoney,
+  checkProfile, editProfile, GARAGE_SLOTS, garageSlots, GROUPS, isGarageFile, isProfile, PROFILE_SIZE, profileName, readCars, readGarageCars,
+  isGarageFile1, isGarageFile2, newGarageFile, readGarageSlot, readMoney, readSlot, SaveError, writeCar, writeGarageCar, writeMoney,
 } from './profile.js';
-import { completeCareer, showShops } from './career.js';
+import { completeCareer, setRaces, setStage, showShops } from './career.js';
 import { allOwned, nameHash } from './records.js';
-import { dropCar, handleName, putCar, recordOf, unlockCar } from './slots.js';
-import { customCars, isLinked, isModParts, isWebBackup, linkGarage, linkModParts, writeCustomCar } from './web.js';
-import { isZip, readZip, unpack, writeZip } from './zip.js';
+import { copyCar as copyInto, dropCar, handleName, putCar, recordOf, swapCars as swapSlots, unlockCar } from './slots.js';
+import { customCars, customColours, isLinked, isModParts, isWebBackup, linkGarage, linkModParts, mergeColours, writeCustomCar, writeOwnColours } from './web.js';
+import { isZip, newEntry, readZip, unpack, writeZip } from './zip.js';
 
 // A backup of the browser game also holds every screenshot and magazine shot: 1 to 3 MB each.
 const MAX_UPLOAD = 512 * 1024 * 1024;
 
 /** Every slot of the garage, filled or free, in the order career 1-5, 6-10, 11-20, My Cars. */
-function listSlots(bytes, garage, garage2, cars) {
+function listSlots(bytes, garage, garage2, cars, web) {
   const files = { profile: bytes, garage: garage?.bytes, garage2: garage2?.bytes };
   const slot = (group, i, state) => {
     const key = `${group}:${i}`;
@@ -22,8 +22,13 @@ function listSlots(bytes, garage, garage2, cars) {
     return { key, group, slot: i, locked: state.locked, car, unlocked };
   };
   const block = (group) => Array.from({ length: GROUPS[group].count }, (_, i) => slot(group, i, readSlot(bytes, group, i)));
-  const extra = garage?.linked ? Array.from({ length: garageSlots(garage.bytes) }, (_, i) => slot('extra', i, readGarageSlot(garage.bytes, i))) : [];
-  const extra2 = garage2?.linked ? Array.from({ length: garageSlots(garage2.bytes) }, (_, i) => slot('extra2', i, readGarageSlot(garage2.bytes, i))) : [];
+  // A backup of nfsu2.xyz has all 20 slots: the files of the missing ones are made when a car goes into them.
+  const more = (group, file) => {
+    if (file?.linked) return Array.from({ length: garageSlots(file.bytes) }, (_, i) => slot(group, i, readGarageSlot(file.bytes, i)));
+    return !file && web ? Array.from({ length: GARAGE_SLOTS[group] }, (_, i) => slot(group, i, { locked: false })) : [];
+  };
+  const extra = more('extra', garage);
+  const extra2 = more('extra2', garage2);
   return [...block('career'), ...extra, ...extra2, ...block('myCars')];
 }
 
@@ -53,7 +58,7 @@ function withCustom(cars, mods) {
  * GARAGE2.DAT and MODPARTS2.DAT are slots 11-20 of nfsu2.xyz.
  */
 function describe(files, carIds) {
-  const { path, bytes, garage, garage2, modparts, modparts2 } = files;
+  const { path, bytes, garage, garage2, modparts, modparts2, web } = files;
   checkProfile(bytes);
   // A GARAGE.DAT of other cars is not the browser game's garage any more: leave its cars alone.
   const plain = [...readCars(bytes, carIds), ...(garage?.linked ? readGarageCars(garage.bytes, carIds) : []), ...(garage2?.linked ? readGarageCars(garage2.bytes, carIds) : [])];
@@ -67,7 +72,7 @@ function describe(files, carIds) {
     name: profileName(bytes) || path.split('/').pop(),
     money: readMoney(bytes),
     cars,
-    slots: listSlots(bytes, garage, garage2, cars),
+    slots: listSlots(bytes, garage, garage2, cars, web),
   };
 }
 
@@ -76,6 +81,7 @@ export async function openSave(bytes, fileName, carIds) {
   if (isProfile(bytes)) return { type: 'profile', fileName, entries: null, profiles: [describe({ path: fileName, bytes, garage: null, modparts: null }, carIds)] };
   if (!isZip(bytes)) throw new SaveError('save.notProfile');
   const entries = readZip(bytes);
+  const web = isWebBackup(entries.map((e) => e.name));
   const profiles = [];
   for (const entry of entries) {
     // Profiles sit in the folder of the same name; other files of the backup are left alone.
@@ -93,10 +99,10 @@ export async function openSave(bytes, fileName, carIds) {
     const modparts = await beside('MODPARTS.DAT', isModParts);
     const modparts2 = await beside('MODPARTS2.DAT', isModParts);
     const bound = (g) => g && { ...g, linked: isLinked(g.bytes, content) };
-    profiles.push(describe({ path: entry.name, bytes: content, garage: bound(garage), garage2: bound(garage2), modparts, modparts2 }, carIds));
+    profiles.push(describe({ path: entry.name, bytes: content, garage: bound(garage), garage2: bound(garage2), modparts, modparts2, web }, carIds));
   }
   if (!profiles.length) throw new SaveError('save.noProfile');
-  return { type: 'zip', fileName, entries, profiles, web: isWebBackup(entries.map((e) => e.name)) };
+  return { type: 'zip', fileName, entries, profiles, web };
 }
 
 /**
@@ -148,9 +154,32 @@ export function changeCar(save, path, car, changes, carIds) {
   }, carIds);
 }
 
+/**
+ * Slots 6-20 of a backup from nfsu2.xyz that has no GARAGE.DAT / GARAGE2.DAT yet: both files are made, with
+ * free open slots and bound to the profile, as new files of the backup.
+ */
+function withGarageFiles(save, path, group, carIds) {
+  const profile = profileOf(save, path);
+  if (!save.web || !(group in GARAGE_SLOTS) || (profile.garage && profile.garage2)) return save;
+  const folder = path.slice(0, path.lastIndexOf('/') + 1);
+  const time = save.entries.find((e) => e.name === path)?.time ?? 0;
+  const entries = [...save.entries];
+  const made = {};
+  for (const [kind, field, file] of [['extra', 'garage', 'GARAGE.DAT'], ['extra2', 'garage2', 'GARAGE2.DAT']]) {
+    if (profile[field]) continue;
+    const handles = Array.from({ length: GARAGE_SLOTS[kind] }, (_, i) => nameHash(handleName(kind, i)));
+    const bytes = linkGarage(newGarageFile(kind, handles), profile.bytes);
+    entries.push(newEntry(`${folder}${file}`, bytes, time));
+    made[field] = { path: `${folder}${file}`, bytes, linked: true };
+    made[`${field}Changed`] = true;
+  }
+  const profiles = save.profiles.map((p) => (p.path !== path ? p : describe({ ...p, ...made }, carIds)));
+  return { ...save, entries, profiles };
+}
+
 /** Puts a new stock car into a slot ({ group, slot }). `stock` is its entry of data/stockcars.json. */
 export const putStockCar = (save, path, { group, slot }, carId, stock, carIds) =>
-  apply(save, path, (files) => putCar(files, group, slot, carId, stock), carIds);
+  apply(withGarageFiles(save, path, group, carIds), path, (files) => putCar(files, group, slot, carId, stock), carIds);
 
 /**
  * Gives a saved car a planned look (its 170 part keys); with `unlock` its parts also count as bought.
@@ -170,13 +199,98 @@ function putCustomLook(save, path, target, keys, carIds) {
   return { ...next, profiles };
 }
 
-export function putLook(save, path, target, keys, { unlock = false } = {}, carIds) {
+/**
+ * The own colours of a stock car in the MODPARTS.DAT beside the profile: what was there with `own` on top (see
+ * `mergeColours`). Every colour of the car is written anew, with the tag of its record as it is now. Without such
+ * a file, or with no colours at all, nothing changes.
+ */
+function putColours(save, path, { group, slot }, own, carIds) {
+  const profile = save.profiles.find((p) => p.path === path);
+  const field = group === 'extra2' ? 'modparts2' : 'modparts';
+  const car = profile.cars.find((c) => c.key === `${group}:${slot}`);
+  if (!profile[field] || !car || car.custom) return save;
+  const handle = nameHash(handleName(group, slot));
+  const all = mergeColours(customColours(profile[field].bytes, car.hash, handle), own);
+  const had = Object.keys(customColours(profile[field].bytes, car.hash, handle)).length > 0;
+  if (!had && !Object.keys(all).length) return save;
+  const record = recordOf({ profile: profile.bytes, garage: profile.garage?.bytes, garage2: profile.garage2?.bytes }, group, slot);
+  const bytes = writeOwnColours(profile[field].bytes, handle, car.hash, record, all);
+  const profiles = save.profiles.map((p) => (p.path !== path ? p : describe({ ...p, [field]: { ...p[field], bytes }, [`${field}Changed`]: true }, carIds)));
+  return { ...save, profiles };
+}
+
+const colourFile = (group) => (group === 'extra2' ? 'modparts2' : 'modparts');
+const slotAt = (profile, { group, slot }) => profile.cars.find((c) => c.key === `${group}:${slot}`);
+const profileOf = (save, path) => save.profiles.find((p) => p.path === path);
+
+/** The own colours of the stock car in a slot, as `customColours` reads them (none for a custom car). */
+function coloursIn(profile, target) {
+  const car = slotAt(profile, target);
+  const file = profile[colourFile(target.group)];
+  return car && !car.custom && file ? customColours(file.bytes, car.hash, nameHash(handleName(target.group, target.slot))) : {};
+}
+
+/**
+ * Gives the car in a slot exactly the own colours `own`, after another car with the hash `before` stood there: the
+ * entries of the old car go, the new ones are written for the car now in the slot.
+ */
+function replaceColours(save, path, target, before, own, carIds) {
+  const profile = profileOf(save, path);
+  const field = colourFile(target.group);
+  const car = slotAt(profile, target);
+  if (!profile[field] || !car || car.custom) return save;
+  const handle = nameHash(handleName(target.group, target.slot));
+  const had = Object.keys(customColours(profile[field].bytes, before, handle)).length > 0;
+  if (!had && !Object.keys(own).length) return save;
+  const record = recordOf({ profile: profile.bytes, garage: profile.garage?.bytes, garage2: profile.garage2?.bytes }, target.group, target.slot);
+  let bytes = profile[field].bytes;
+  if (had && before !== car.hash) bytes = writeOwnColours(bytes, handle, before, record, {});
+  bytes = writeOwnColours(bytes, handle, car.hash, record, own);
+  const profiles = save.profiles.map((p) => (p.path !== path ? p : describe({ ...p, [field]: { ...p[field], bytes }, [`${field}Changed`]: true }, carIds)));
+  return { ...save, profiles };
+}
+
+/** Copying, swapping and resetting work on stock cars; the custom cars of nfsu2.xyz keep their own files. */
+function needStock(save, path, ...targets) {
+  const profile = profileOf(save, path);
+  for (const target of targets) {
+    if (slotAt(profile, target)?.custom) throw new SaveError('save.customCar');
+  }
+}
+
+/** Puts a copy of the car in slot `from` into slot `to` (replacing its car): same parts, paint, tuning and own colours. */
+export function copyCar(save, path, from, to, carIds) {
+  needStock(save, path, from);
+  const own = coloursIn(profileOf(save, path), from);
+  const next = apply(withGarageFiles(save, path, to.group, carIds), path, (files) => copyInto(files, from, to), carIds);
+  return replaceColours(next, path, to, 0, own, carIds);
+}
+
+/** Lets the cars of two slots change places, with their own colours. */
+export function swapCars(save, path, a, b, carIds) {
+  needStock(save, path, a, b);
+  const profile = profileOf(save, path);
+  const [ownA, ownB] = [coloursIn(profile, a), coloursIn(profile, b)];
+  const [hashA, hashB] = [slotAt(profile, a)?.hash, slotAt(profile, b)?.hash];
+  let next = apply(save, path, (files) => swapSlots(files, a, b), carIds);
+  next = replaceColours(next, path, a, hashA, ownB, carIds);
+  return replaceColours(next, path, b, hashB, ownA, carIds);
+}
+
+/** Back to the dealer's car: parts, paint, tuning and own colours as new, the slot stays. */
+export const resetCar = (save, path, target, stock, carIds) => {
+  needStock(save, path, target);
+  return putStockCar(save, path, target, slotAt(profileOf(save, path), target).carId, stock, carIds);
+};
+
+export function putLook(save, path, target, keys, { unlock = false, own = null } = {}, carIds) {
   if (customStock[target.carId]) return putCustomLook(save, path, target, keys, carIds);
   let next = save;
   if (target.stock) next = putStockCar(next, path, target, target.carId, target.stock, carIds);
   const car = next.profiles.find((p) => p.path === path).cars.find((c) => c.key === `${target.group}:${target.slot}`);
   if (!car) throw new SaveError('save.noCar');
   next = changeCar(next, path, car, { keys }, carIds);
+  next = putColours(next, path, target, own, carIds);
   return unlock && car.group !== 'myCars' ? unlockParts(next, path, [car], carIds) : next;
 }
 
@@ -190,6 +304,12 @@ const onProfile = (save, path, change, carIds) => apply(save, path, (files) => (
 
 /** Shows the earned shops on the map; `career` is data/career.json. */
 export const revealShops = (save, path, career, carIds) => onProfile(save, path, (bytes) => showShops(bytes, career), carIds);
+
+/** Moves the story to a stage (see `setStage` of career.js). */
+export const changeStage = (save, path, career, stage, carIds) => onProfile(save, path, (bytes) => setStage(bytes, career, stage), carIds);
+
+/** Wins or reopens the races of a stage, some races or the photo goals (see `setRaces`). */
+export const changeRaces = (save, path, career, which, won, carIds) => onProfile(save, path, (bytes) => setRaces(bytes, career, which, won), carIds);
 
 /** Completes the whole career. */
 export const finishCareer = (save, path, career, carIds) => onProfile(save, path, (bytes) => completeCareer(bytes, career), carIds);

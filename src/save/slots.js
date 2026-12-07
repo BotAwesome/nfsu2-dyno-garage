@@ -2,7 +2,7 @@
 // the changed bytes plus what the files beside the profile have to be told.
 import { SaveError } from './errors.js';
 import { driveFirstCar, garageRecord, GROUPS, readGarageSlot, readSlot, redirectCar, slotRecord, stockHandle, stockRating, writeGarageSlot, writeSlot } from './profile.js';
-import { emptyRecord, nameHash, newRecord, ownAllParts } from './records.js';
+import { carRecord, emptyRecord, nameHash, newRecord, ownAllParts } from './records.js';
 
 /** Career slots 1-5 are in the profile, 6-10 in GARAGE.DAT and 11-20 in GARAGE2.DAT: their handles count on. */
 const FIRST = { career: 0, extra: GROUPS.career.count, extra2: GROUPS.career.count + 5 };
@@ -44,6 +44,35 @@ export function putCar(files, group, slot, carId, stock) {
 }
 
 export const recordOf = (files, group, slot) => (FILE[group] ? garageRecord(files[FILE[group]], slot) : slotRecord(files.profile, group, slot));
+
+const sameSlot = (a, b) => a.group === b.group && a.slot === b.slot;
+
+/** The record for the car of `from` in the slot `to`, which keeps its own handle; `state` is what `to` was. */
+function carFor(files, from, to, state) {
+  const handle = state.handle || nameHash(handleName(to.group, to.slot));
+  return carRecord(recordOf(files, from.group, from.slot), from.group !== 'myCars', { handle, career: to.group !== 'myCars' });
+}
+
+/** Puts a second copy of the car of slot `from` into slot `to`, replacing what was there. The first stays. */
+export function copyCar(files, from, to) {
+  if (sameSlot(from, to) || !stateOf(files, from.group, from.slot).filled) throw new SaveError('save.noCar');
+  const before = stateOf(files, to.group, to.slot);
+  if (FILE[to.group] && !otherCareerCar(files.profile)) throw new SaveError('save.firstFive');
+  const handle = before.handle || nameHash(handleName(to.group, to.slot));
+  let next = store(files, to.group, to.slot, carFor(files, from, to, before));
+  if (to.group === 'career') next = { ...next, profile: driveFirstCar(next.profile, handle) };
+  return { ...next, gone: before.filled ? handle : 0, instead: handle };
+}
+
+/** Lets two filled slots exchange their cars. Every slot keeps its handle, so the career keeps pointing at the slot. */
+export function swapCars(files, a, b) {
+  if (sameSlot(a, b)) throw new SaveError('save.noCar');
+  const [stateA, stateB] = [a, b].map((s) => stateOf(files, s.group, s.slot));
+  if (!stateA.filled || !stateB.filled) throw new SaveError('save.noCar');
+  const toA = carFor(files, b, a, stateA);
+  const toB = carFor(files, a, b, stateB);
+  return store(store(files, a.group, a.slot, toA), b.group, b.slot, toB);
+}
 
 /** Marks every part as bought for one career car, so its shop offers all of them. */
 export function unlockCar(files, group, slot) {

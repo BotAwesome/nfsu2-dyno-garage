@@ -70,6 +70,45 @@ export function showShops(profile, career) {
   return shown;
 }
 
+/** Wins one race: it is shown and won, and enters the result list of its stage. */
+function winEvent(v, events, [hash, stage, kind, special]) {
+  const at = entry(v, events, hash);
+  v.setUint8(at + SEEN, 1);
+  v.setUint8(at + STATUS, 1);
+  if (kind === 0 || (kind === 3 && special)) return;
+  const [from, size] = RESULTS[kind === 1 ? 'urls' : kind === 2 ? 'sponsors' : 'races'];
+  // As FUN_00513390: the first empty place, no duplicates, and a full list stays full.
+  for (let i = 0; i < size; i++) {
+    const slot = STAGES.at + stage * STAGES.stride + from + i * 4;
+    const there = v.getUint32(slot, true);
+    if (there === hash) break;
+    if (!there) {
+      v.setUint32(slot, hash, true);
+      break;
+    }
+  }
+}
+
+/** Makes a race open again: not won, and off the result lists of its stage. It stays on the map. */
+function loseEvent(v, events, [hash, stage]) {
+  if (!events.has(hash)) return;
+  v.setUint8(events.get(hash) + STATUS, 0);
+  for (const [from, size] of Object.values(RESULTS)) {
+    const base = STAGES.at + stage * STAGES.stride + from;
+    const list = Array.from({ length: size }, (_, i) => v.getUint32(base + i * 4, true));
+    if (!list.includes(hash)) continue;
+    const rest = list.filter((h) => h !== hash);
+    while (rest.length < size) rest.push(0);
+    rest.forEach((h, i) => v.setUint32(base + i * 4, h, true));
+  }
+}
+
+function winPhoto(v, events, hash) {
+  const at = entry(v, events, hash);
+  v.setUint8(at + SEEN, 2);
+  v.setUint8(at + STATUS, 1);
+}
+
 /**
  * Wins every race and photo goal and ends every stage, so the career is complete and everything it
  * locks is open. Money, cars and messages are not touched. Changes `profile` in place.
@@ -77,34 +116,70 @@ export function showShops(profile, career) {
 export function completeCareer(profile, career) {
   const v = view(profile);
   const events = savedEvents(v);
-  for (const [hash, stage, kind, special] of career.events) {
-    const at = entry(v, events, hash);
-    v.setUint8(at + SEEN, 1);
-    v.setUint8(at + STATUS, 1);
-    if (kind === 0 || (kind === 3 && special)) continue;
-    const [from, size] = RESULTS[kind === 1 ? 'urls' : kind === 2 ? 'sponsors' : 'races'];
-    // As FUN_00513390: the first empty place, no duplicates, and a full list stays full.
-    for (let i = 0; i < size; i++) {
-      const slot = STAGES.at + stage * STAGES.stride + from + i * 4;
-      const there = v.getUint32(slot, true);
-      if (there === hash) break;
-      if (!there) {
-        v.setUint32(slot, hash, true);
-        break;
-      }
-    }
-  }
-  for (const hash of career.photos) {
-    const at = entry(v, events, hash);
-    v.setUint8(at + SEEN, 2);
-    v.setUint8(at + STATUS, 1);
-  }
+  for (const event of career.events) winEvent(v, events, event);
+  for (const hash of career.photos) winPhoto(v, events, hash);
   career.stages.forEach((_, stage) => {
     v.setUint8(STAGES.at + stage * STAGES.stride + DONE, 1);
     v.setInt32(STAGES.at + stage * STAGES.stride + DONE + 1, stage, true);
   });
   v.setUint32(CURRENT_STAGE, LAST_STAGE, true);
   showShops(profile, career);
+}
+
+const endingOf = (career) => new Set(career.stages.filter(Boolean));
+
+/**
+ * Moves the story to stage 0 to `LAST_STAGE` (the story is over): the stages before it end, the event that ends
+ * each of them counts as won, those from `stage` on are open again. The other races stay as they are. Changes
+ * `profile` in place.
+ */
+export function setStage(profile, career, stage) {
+  if (!Number.isInteger(stage) || stage < 0 || stage > LAST_STAGE) throw new SaveError('save.badValue');
+  const v = view(profile);
+  const events = savedEvents(v);
+  career.stages.forEach((end, s) => {
+    v.setUint8(STAGES.at + s * STAGES.stride + DONE, s < stage ? 1 : 0);
+    v.setInt32(STAGES.at + s * STAGES.stride + DONE + 1, s, true);
+    const event = career.events.find(([hash]) => hash === end);
+    if (!event) return;
+    if (s < stage) winEvent(v, events, event);
+    else loseEvent(v, events, event);
+  });
+  v.setUint32(CURRENT_STAGE, stage, true);
+  showShops(profile, career);
+}
+
+/**
+ * Wins or reopens races. `which` is a stage number (all its races), a list of race hashes or 'photos' for all the
+ * photo goals. The races that end a stage follow `setStage` and are left alone. Changes `profile` in place.
+ */
+export function setRaces(profile, career, which, won) {
+  const v = view(profile);
+  const events = savedEvents(v);
+  if (which === 'photos') {
+    for (const hash of career.photos) {
+      if (won) winPhoto(v, events, hash);
+      else if (events.has(hash)) v.setUint8(events.get(hash) + STATUS, 0);
+    }
+  } else {
+    const ending = endingOf(career);
+    const pick = Array.isArray(which) ? (e) => which.includes(e[0]) : (e) => e[1] === which;
+    for (const event of career.events.filter((e) => !ending.has(e[0]) && pick(e))) (won ? winEvent : loseEvent)(v, events, event);
+  }
+  showShops(profile, career);
+}
+
+/** The races of each stage with their state, for the screen: { stage, stages: [{ stage, races: [{ hash, kind, won }] }], photos }. */
+export function careerRaces(profile, career) {
+  const v = view(profile);
+  const events = savedEvents(v);
+  const ending = endingOf(career);
+  const stages = [];
+  for (let stage = 0; stage <= LAST_STAGE; stage++) {
+    const races = career.events.filter((e) => e[1] === stage && !ending.has(e[0]) && e[2] !== 0).map(([hash, , kind]) => ({ hash, kind, won: isWon(v, events, hash) }));
+    if (races.length) stages.push({ stage, races });
+  }
+  return { stage: v.getUint32(CURRENT_STAGE, true), stages, photos: { won: career.photos.filter((h) => isWon(v, events, h)).length, total: career.photos.length } };
 }
 
 /** { stage, won, races } for the screen. */

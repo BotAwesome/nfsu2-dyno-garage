@@ -7,7 +7,7 @@ import stockCars from '../data/stockcars.json';
 import { forget, keep, recall } from '../keep.js';
 import { CUSTOM_IDS, BASE_OF } from '../data/custom.js';
 import { changesFor, editTunes, hasChanges, openCar, switchCarMode, withTunes, physicsId } from '../save/garage.js';
-import { changeCar, registerCustomCars, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../save/savefile.js';
+import { changeCar, changeRaces, changeStage, copyCar, registerCustomCars, resetCar, swapCars, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../save/savefile.js';
 import { packSession, unpackSession } from '../save/session.js';
 import { SaveError } from '../save/errors.js';
 import { download } from './download.js';
@@ -148,14 +148,15 @@ export function useGarage(game) {
 
   /**
    * Changes the garage or the career right away (in memory). `run` gets the savegame and answers
-   * the changed one; `done` is the message, `open` the key of a car to start tuning afterwards.
+   * the changed one; `done` is the message, `open` the key of a car to start tuning afterwards,
+   * `changed` the keys of other slots whose car is another one now.
    * Answers null, or the message of what went wrong.
    */
-  const act = (run, done, open) => {
+  const act = (run, done, open, changed = []) => {
     try {
       const save = run(file.save, profile.path);
       // The tuning of a car that just left its slot is gone, even if the new one is the same model.
-      const survives = (e) => !(e.path === profile.path && e.car.key === open);
+      const survives = (e) => !(e.path === profile.path && (e.car.key === open || changed.includes(e.car.key)));
       const current = edit && survives(edit) ? carryOver(save, edit) : null;
       const kept = {};
       for (const [id, draft] of Object.entries(drafts)) {
@@ -181,10 +182,17 @@ export function useGarage(game) {
 
   const garageActions = {
     addCar: (slot, carId, done) => act((save, path) => putStockCar(save, path, slot, carId, stockCars[carId], carIds), done, slot.key),
+    /** Puts a copy of the car of slot `from` into slot `to` and starts tuning the copy. */
+    copyCar: (from, to, done) => act((save, path) => copyCar(save, path, from, to, carIds), done, to.key),
+    swapCars: (a, b, done) => act((save, path) => swapCars(save, path, a, b, carIds), done, undefined, [a.key, b.key]),
+    /** The dealer's car again in the same slot. */
+    resetCar: (slot, done) => act((save, path) => resetCar(save, path, slot, stockCars[slot.car.carId], carIds), done, slot.key),
     removeCar: (slot, done) => act((save, path) => removeCar(save, path, slot, carIds), done),
     unlock: (slots, done) => act((save, path) => unlockParts(save, path, slots, carIds), done),
     setMoney: (money, done) => act((save, path) => setMoney(save, path, money, carIds), done),
     showShops: (done) => act((save, path) => revealShops(save, path, career, carIds), done),
+    setStage: (stage, done) => act((save, path) => changeStage(save, path, career, stage, carIds), done),
+    setRaces: (which, won, done) => act((save, path) => changeRaces(save, path, career, which, won, carIds), done),
     finishCareer: (done) => act((save, path) => finishCareer(save, path, career, carIds), done),
     relink: (done) => act((save, path) => relinkGarage(save, path, carIds), done),
     /** Writes a planned car: onto a saved car, or as a new car into a free slot ({ group, slot, carId }). */

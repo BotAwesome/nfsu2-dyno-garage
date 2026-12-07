@@ -270,3 +270,10 @@ input[type="range"].vbar::-moz-range-track { width: 0.55rem; height: 100%; }
   .rating > span { transition: none; }
 }
 @keyframes pulse { 50% { filter: brightness(1.35); } }
+
+/* The version switch in the top bar. */
+.chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.chip { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0.2rem 0.75rem; border: 2px solid rgb(185 189 182 / 0.35); border-radius: 99px; font: italic 600 0.85rem/1.2 var(--font-game); cursor: pointer; }
+.chip:hover { border-color: var(--color-lime); }
+.chip:has(:checked) { border-color: var(--color-lime); background: var(--color-lime); color: #14200a; }
+.chip:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; }

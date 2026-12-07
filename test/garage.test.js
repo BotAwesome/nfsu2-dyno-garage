@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { careerState } from '../src/save/career.js';
+import { careerRaces, careerState } from '../src/save/career.js';
 import { changesFor, openCar } from '../src/save/garage.js';
 import { checkProfile, DATA, GROUPS, nameHash } from '../src/save/profile.js';
 import { newRecord } from '../src/save/records.js';
-import { changeCar, exportSave, finishCareer, openSave, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../src/save/savefile.js';
-import { fingerprint, isLinked } from '../src/save/web.js';
+import { changeCar, changeRaces, changeStage, copyCar, exportSave, finishCareer, openSave, putLook, putStockCar, relinkGarage, removeCar, resetCar, revealShops, setMoney, swapCars, unlockParts } from '../src/save/savefile.js';
+import { customColours, fingerprint, identityTag, isLinked } from '../src/save/web.js';
 import { readZip } from '../src/save/zip.js';
 import { handleOf, makeGarage, makeGarage2, makeModParts, makeProfile, makeZip, reseal, STOCK_HANDLE } from './synthetic.js';
 
@@ -49,7 +49,7 @@ test('every car of the game has a stock record', () => {
 test('all slots are listed, filled or free', async () => {
   const save = await backup(pair);
   const { slots } = save.profiles[0];
-  assert.equal(slots.length, 5 + 5 + 20);
+  assert.equal(slots.length, 5 + 5 + 10 + 20);
   assert.deepEqual(slots.filter((s) => s.car).map((s) => s.key), ['career:0', 'career:1']);
   assert.deepEqual(slots.filter((s) => s.locked).map((s) => s.key), ['career:3', 'career:4']);
 });
@@ -222,4 +222,141 @@ test('a custom car of nfsu2.xyz shows with its own name and is tuned as its base
   assert.equal(customCars(file).get(nameHash('CAREER_SLOT_1')).base, nameHash('RSX'));
   assert.equal(physicsId({ carId: 'HS2000', custom: { base: 'RSX' } }), 'RSX');
   assert.equal(physicsId({ carId: 'RSX' }), 'RSX');
+});
+
+/** A backup with two cars whose paint is tuned, the first with an own colour. */
+async function tuned() {
+  const save = await backup(pair);
+  const path = save.profiles[0].path;
+  const car = carAt(save, 'career:0');
+  const key = car.keys[63];
+  const own = { 63: { [key]: { colour: [16, 12, 207], shimmer: null, flag: 0 } } };
+  const keys = car.keys.slice();
+  keys[1] += 7;
+  return { save: putLook(save, path, { group: 'career', slot: 0, carId: 'COROLLA' }, keys, { own }, ids), path, own, key, keys };
+}
+
+test('a copy has the same car, parts and own colours; the original and the slot handle stay', async () => {
+  const { save, path, key, keys } = await tuned();
+  const out = copyCar(save, path, { group: 'career', slot: 0 }, { group: 'myCars', slot: 3 }, ids);
+  const copy = carAt(out, 'myCars:3');
+  assert.equal(copy.carId, 'COROLLA');
+  assert.deepEqual(copy.keys, keys);
+  assert.equal(view(recordOf(out.profiles[0].bytes, 'myCars', 3)).getUint32(4, true), nameHash('TUNED_CAR_3'));
+  assert.deepEqual(carAt(out, 'career:0').keys, keys);
+  assert.deepEqual(customColours(out.profiles[0].modparts.bytes, copy.hash, nameHash('TUNED_CAR_3'))[63][key].colour, [16, 12, 207]);
+  assert.deepEqual(customColours(out.profiles[0].modparts.bytes, copy.hash, handleOf(0))[63][key].colour, [16, 12, 207]);
+  checkProfile(out.profiles[0].bytes);
+  assert.deepEqual(fingerprint(out.profiles[0].bytes), out.profiles[0].modparts.bytes.subarray(28, 36));
+});
+
+test('a copy into a career slot keeps what was bought, and replaces the car and colours there', async () => {
+  const { save, path } = await tuned();
+  const unlocked = unlockParts(save, path, [{ group: 'career', slot: 0 }], ids);
+  const out = copyCar(unlocked, path, { group: 'career', slot: 0 }, { group: 'career', slot: 1 }, ids);
+  assert.equal(carAt(out, 'career:1').carId, 'COROLLA');
+  assert.ok(out.profiles[0].slots[1].unlocked);
+  assert.equal(out.profiles[0].slots[1].locked, false);
+  assert.equal(view(recordOf(out.profiles[0].bytes, 'career', 1)).getUint32(4, true), handleOf(1));
+  // MIATA's slot had no colours, and none of the old car's entries are left.
+  assert.deepEqual(customColours(out.profiles[0].modparts.bytes, nameHash('MIATA'), handleOf(1)), {});
+});
+
+test('two cars swap places with their colours; each slot keeps its handle', async () => {
+  const { save, path, key, keys } = await tuned();
+  const before = carAt(save, 'career:1');
+  const out = swapCars(save, path, { group: 'career', slot: 0 }, { group: 'career', slot: 1 }, ids);
+  assert.equal(carAt(out, 'career:0').carId, 'MIATA');
+  assert.deepEqual(carAt(out, 'career:0').keys, before.keys);
+  assert.equal(carAt(out, 'career:1').carId, 'COROLLA');
+  assert.deepEqual(carAt(out, 'career:1').keys, keys);
+  assert.equal(view(recordOf(out.profiles[0].bytes, 'career', 0)).getUint32(4, true), handleOf(0));
+  assert.equal(view(recordOf(out.profiles[0].bytes, 'career', 1)).getUint32(4, true), handleOf(1));
+  const mp = out.profiles[0].modparts.bytes;
+  assert.deepEqual(customColours(mp, nameHash('COROLLA'), handleOf(0)), {});
+  assert.deepEqual(customColours(mp, nameHash('COROLLA'), handleOf(1))[63][key].colour, [16, 12, 207]);
+  // Swapping back gives the colours back to the first slot.
+  const back = swapCars(out, path, { group: 'career', slot: 0 }, { group: 'career', slot: 1 }, ids);
+  assert.deepEqual(customColours(back.profiles[0].modparts.bytes, nameHash('COROLLA'), handleOf(0))[63][key].colour, [16, 12, 207]);
+  assert.deepEqual(customColours(back.profiles[0].modparts.bytes, nameHash('COROLLA'), handleOf(1)), {});
+  assert.throws(() => swapCars(save, path, { group: 'career', slot: 0 }, { group: 'career', slot: 2 }, ids), { key: 'save.noCar' });
+});
+
+test('back to series gives the dealer car in the same slot and drops its own colours', async () => {
+  const { save, path } = await tuned();
+  const out = resetCar(save, path, { group: 'career', slot: 0 }, stock.COROLLA, ids);
+  assert.deepEqual(carAt(out, 'career:0').keys, stock.COROLLA.keys);
+  assert.deepEqual([...recordOf(out.profiles[0].bytes, 'career', 0)], [...newRecord('COROLLA', { ...stock.COROLLA, rating: carAt(out, 'career:0').rating }, { handle: handleOf(0), career: true })]);
+  assert.deepEqual(customColours(out.profiles[0].modparts.bytes, nameHash('COROLLA'), handleOf(0)), {});
+});
+
+test('the story can be moved to a stage and back; the stages before it end, the others open again', async () => {
+  const save = await openSave(makeProfile(pair, { money: 4200 }), 'TESTER', ids);
+  const at3 = changeStage(save, 'TESTER', career, 3, ids);
+  const view3 = careerRaces(at3.profiles[0].bytes, career);
+  assert.equal(view3.stage, 3);
+  assert.equal(careerState(at3.profiles[0].bytes, career).stage, 3);
+  // The events that end stages 0, 2 (and the other ones before 3) are won, the later ones are not.
+  const endings = career.stages.map((hash) => career.events.find((e) => e[0] === hash)).filter(Boolean);
+  const wonEndings = (bytes) => endings.filter(([hash]) => careerState(bytes, { ...career, events: [[hash, 0, 0, 0]] }).won === 1).length;
+  assert.equal(wonEndings(at3.profiles[0].bytes), endings.filter((e) => career.stages.indexOf(e[0]) < 3).length);
+  // Going back reopens them and writes the same bytes as never having gone there.
+  const back = changeStage(at3, 'TESTER', career, 0, ids);
+  assert.equal(careerState(back.profiles[0].bytes, career).stage, 0);
+  assert.equal(wonEndings(back.profiles[0].bytes), 0);
+  assert.equal(back.profiles[0].money, 4200);
+  const all = changeStage(save, 'TESTER', career, 6, ids);
+  assert.equal(careerState(all.profiles[0].bytes, career).stage, 6);
+  assert.throws(() => changeStage(save, 'TESTER', career, 7, ids), { key: 'save.badValue' });
+  assert.throws(() => changeStage(save, 'TESTER', career, 1.5, ids), { key: 'save.badValue' });
+});
+
+test('races of a stage are won and reopened alone, and the photo goals with them', async () => {
+  const save = await openSave(makeProfile(pair), 'TESTER', ids);
+  const path = 'TESTER';
+  const state = (s) => careerRaces(s.profiles[0].bytes, career);
+  const won = (s, stage) => state(s).stages.find((x) => x.stage === stage).races.filter((r) => r.won).length;
+  const three = changeRaces(save, path, career, 3, true, ids);
+  const stage3 = state(three).stages.find((x) => x.stage === 3);
+  assert.equal(won(three, 3), stage3.races.length);
+  assert.equal(won(three, 4), 0);
+  assert.equal(careerState(three.profiles[0].bytes, career).stage, 0);
+  // One race on its own; opening it again leaves the others won.
+  const [first, second] = stage3.races;
+  const one = changeRaces(three, path, career, [first.hash], false, ids);
+  assert.equal(won(one, 3), stage3.races.length - 1);
+  assert.ok(!state(one).stages.find((x) => x.stage === 3).races.find((r) => r.hash === first.hash).won);
+  assert.ok(state(one).stages.find((x) => x.stage === 3).races.find((r) => r.hash === second.hash).won);
+  // Winning it again gives the same state as before.
+  const again = changeRaces(one, path, career, [first.hash], true, ids);
+  assert.deepEqual(state(again), state(three));
+  // Everything done and then opened again, stage by stage, gives a career without wins.
+  const photos = changeRaces(save, path, career, 'photos', true, ids);
+  assert.equal(state(photos).photos.won, career.photos.length);
+  assert.equal(state(changeRaces(photos, path, career, 'photos', false, ids)).photos.won, 0);
+  const sweep = [0, 1, 2, 3, 4, 5].reduce((s, stage) => changeRaces(s, path, career, stage, false, ids), finishCareer(save, path, career, ids));
+  assert.equal(state(sweep).stages.every((x) => x.races.every((r) => !r.won)), true);
+});
+
+test('a backup without GARAGE.DAT or GARAGE2.DAT still shows all 20 slots, and the files are made with the first car in them', async () => {
+  const bytes = await makeZip({ TESTER: makeProfile(pair), 'settings.ini': new Uint8Array([35, 10]), 'MODPARTS.DAT': makeModParts([handleOf(0)]) });
+  const save = await openSave(bytes, 'saves.zip', ids);
+  const { slots } = save.profiles[0];
+  assert.equal(slots.length, 5 + 5 + 10 + 20);
+  assert.deepEqual(slots.filter((s) => s.group === 'extra2').map((s) => s.slot), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const path = save.profiles[0].path;
+  const next = putStockCar(save, path, { group: 'extra2', slot: 2 }, 'RX8', stock.RX8, ids);
+  assert.equal(carAt(next, 'extra2:2').carId, 'RX8');
+  assert.ok(next.profiles[0].garage.linked && next.profiles[0].garage2.linked);
+  const out = await exportSave(next);
+  const names = readZip(out).map((e) => e.name);
+  assert.ok(names.some((n) => n.endsWith('/GARAGE.DAT')) && names.some((n) => n.endsWith('/GARAGE2.DAT')));
+  const again = await openSave(out, 'saves.zip', ids);
+  assert.equal(carAt(again, 'extra2:2').carId, 'RX8');
+  assert.equal(again.profiles[0].slots.filter((s) => s.group === 'extra' || s.group === 'extra2').length, 15);
+  assert.equal(again.profiles[0].slots.find((s) => s.key === 'extra:0').locked, false);
+  // The handle of a slot is the one the game gives it, and a plain profile has no such slots.
+  assert.equal(view(again.profiles[0].garage2.bytes).getUint32(32 + 2 * 0x7f2 + 4, true), handleOf(12));
+  const plain = await openSave(makeProfile(pair), 'TESTER', ids);
+  assert.equal(plain.profiles[0].slots.length, 5 + 20);
 });

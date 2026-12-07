@@ -2,7 +2,7 @@
 // (FUN_0052a280, FUN_005166b0 and FUN_00529230) and checked against real saves. Only the fields
 // being edited are written, everything else stays byte for byte, and the checksums are renewed.
 import { SaveError } from './errors.js';
-import { nameHash, patchRecord, readRecord, slotState } from './records.js';
+import { emptyRecord, nameHash, patchRecord, readRecord, slotState } from './records.js';
 
 export { SaveError } from './errors.js';
 export { nameHash, PART_COUNT, TUNE_MODES, TUNE_SIZE } from './records.js';
@@ -86,6 +86,19 @@ function readBlock(bytes, byHash, group, start, stride, count) {
 export function readCars(bytes, carIds) {
   const byHash = hashes(carIds);
   return Object.entries(GROUPS).flatMap(([group, g]) => readBlock(bytes, byHash, group, DATA + g.start, g.stride, g.count));
+}
+
+/** How many slots a new GARAGE.DAT ('extra', slots 6-10) and GARAGE2.DAT ('extra2', slots 11-20) hold. */
+export const GARAGE_SLOTS = { extra: 5, extra2: 10 };
+
+/** A garage file of free, open slots; `handles` are the handles of its slots. Not bound to a profile yet. */
+export function newGarageFile(kind, handles) {
+  const out = new Uint8Array(GARAGE.start + GARAGE_SLOTS[kind] * GARAGE.stride);
+  const v = view(out);
+  v.setUint32(0, GARAGE.magics[kind], true);
+  v.setUint32(4, 1, true);
+  handles.forEach((handle, i) => out.set(emptyRecord({ handle, career: true }), GARAGE.start + i * GARAGE.stride));
+  return out;
 }
 
 /** Which garage file this is, 'extra' (GARAGE.DAT) or 'extra2' (GARAGE2.DAT), or null. */

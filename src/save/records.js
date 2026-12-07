@@ -69,6 +69,22 @@ export function newRecord(carId, stock, { handle, career }) {
   return out;
 }
 
+/**
+ * The car of `source` (a record of a career slot or of My Cars) in a new record for another slot: what makes the car
+ * (rating, parts, paint, tuning) comes along, handle and lock are the new slot's. A career record also carries what
+ * was bought for it; a car coming from My Cars has nothing bought.
+ */
+export function carRecord(source, fromCareer, { handle, career, locked = false }) {
+  const out = emptyRecord({ handle, career, locked });
+  out.set(source.subarray(AT.rating, AT.used), AT.rating);
+  out.set(source.subarray(HEAD, HEAD + BODY.size), HEAD);
+  view(out).setUint32(AT.handle, handle, true);
+  view(out).setUint32(AT.used, 1, true);
+  if (career && fromCareer) out.set(source.subarray(AT.bought, CAREER_RECORD), AT.bought);
+  else if (career) out[AT.bought] = 1;
+  return out;
+}
+
 /** The parts of a record that differ from car to car. */
 export function stockData(record) {
   const v = view(record);

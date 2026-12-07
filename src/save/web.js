@@ -67,25 +67,98 @@ export function linkModParts(modparts, profile, gone = []) {
 export const isWebBackup = (names) => names.some((n) => ['settings.ini', 'registry.txt', 'autosave-profiles.txt'].includes(n) || /(^|\/)(GARAGE|MODPARTS)\.DAT$/.test(n));
 
 /**
- * The own colours of a car: { [part slot]: { [colour key]: { colour: [r, g, b], shimmer: [r, g, b] | null } } }.
- * MODPARTS.DAT keeps each as two entries of kind 11 (car handle and hash, 8 bytes of data, colour key,
- * part id, kind): the first holds the base colour, the second the shimmer colour, both as slot, flag, r, g, b, ...
- * The slot is that of the colour in the car record (0x3f body paint, 0x49 rim paint, ...).
+ * The own colours of a car: { [part slot]: { [colour key]: { colour: [r, g, b], shimmer: [r, g, b] | null, flag } } }.
+ * MODPARTS.DAT keeps each as one or two entries of kind 11 (car handle and hash, 8 bytes of data, colour key,
+ * the car's tag, kind). The data of the first is: part slot, flag (the finish: 0 gloss, 1 metal, 2 custom paint),
+ * r, g, b, 0, hue in degrees (two bytes). The second is the shimmer colour: slot, 1, r, g, b, 1, 0, 0.
+ * The slot is that of the colour in the car record (0x3f body paint, 0x49 rim paint, ...). The key is the stock
+ * colour the own one replaces. The tag is that of the car's record (`identityTag`), so the colours belong to
+ * exactly that state of the car.
  */
 export function customColours(modparts, carHash, carHandle = 0) {
   const out = {};
   if (!modparts || !isModParts(modparts)) return out;
   const v = view(modparts);
   for (let at = MODPARTS.start; at < modparts.length; at += MODPARTS.size) {
-    // The entry names its car by handle (the slot) and hash.
-    if (v.getUint32(at + 28, true) !== 11 || (v.getUint32(at + 4, true) !== carHash && (!carHandle || v.getUint32(at, true) !== carHandle))) continue;
+    // The entry names its car by handle (the slot) and hash; with a handle only that slot's colours count.
+    if (v.getUint32(at + 28, true) !== 11 || v.getUint32(at + 4, true) !== carHash || (carHandle && v.getUint32(at, true) !== carHandle)) continue;
     const slot = modparts[at + 8];
     const key = v.getUint32(at + 16, true);
     const rgb = [modparts[at + 10], modparts[at + 11], modparts[at + 12]];
     const colours = (out[slot] ??= {});
-    if (!colours[key]) colours[key] = { colour: rgb, shimmer: null };
+    if (!colours[key]) colours[key] = { colour: rgb, shimmer: null, flag: modparts[at + 9] };
     else if (!colours[key].shimmer) colours[key].shimmer = rgb;
   }
+  return out;
+}
+
+const KIND_COLOUR = 11;
+
+/** The hue of a colour in whole degrees, the way the entries keep it. */
+export function hueOf([r, g, b]) {
+  const max = Math.max(r, g, b);
+  const span = max - Math.min(r, g, b);
+  if (!span) return 0;
+  const sector = max === r ? ((g - b) / span) % 6 : max === g ? (b - r) / span + 2 : (r - g) / span + 4;
+  return Math.round((sector * 60 + 360) % 360);
+}
+
+/** The own colours `base` has with those of `change` on top; a colour of `change` that is null takes the one of `base` away. */
+export function mergeColours(base, change) {
+  const out = {};
+  for (const source of [base, change]) {
+    for (const [slot, keys] of Object.entries(source ?? {})) {
+      for (const [key, own] of Object.entries(keys)) {
+        if (own) (out[slot] ??= {})[key] = own;
+        else if (out[slot]) delete out[slot][key];
+      }
+    }
+  }
+  for (const slot of Object.keys(out)) if (!Object.keys(out[slot]).length) delete out[slot];
+  return out;
+}
+
+/**
+ * A copy of MODPARTS.DAT in which the car of one slot has exactly the own colours in `own` (as `customColours` has
+ * them; take `mergeColours` to keep what is there). `record` is the car's record as it is to be saved: every entry
+ * carries its tag.
+ */
+export function writeOwnColours(modparts, handle, car, record, own) {
+  const v = view(modparts);
+  const kept = [];
+  for (let at = MODPARTS.start; at < modparts.length; at += MODPARTS.size) {
+    const entry = modparts.slice(at, at + MODPARTS.size);
+    const mine = v.getUint32(at + 28, true) === KIND_COLOUR && v.getUint32(at, true) === handle && v.getUint32(at + 4, true) === car;
+    if (!mine) kept.push(entry);
+  }
+  const tag = identityTag(record);
+  const entry = (slot, key, rgb, shimmer, flag) => {
+    const e = new Uint8Array(MODPARTS.size);
+    const w = view(e);
+    w.setUint32(0, handle, true);
+    w.setUint32(4, car, true);
+    e[8] = slot;
+    e[9] = shimmer ? 1 : flag;
+    e.set(rgb, 10);
+    e[13] = shimmer ? 1 : 0;
+    if (!shimmer) w.setUint16(14, hueOf(rgb), true);
+    w.setUint32(16, key, true);
+    e.set(tag, 20);
+    w.setUint32(28, KIND_COLOUR, true);
+    return e;
+  };
+  const added = [];
+  for (const [slot, keys] of Object.entries(own)) {
+    for (const [key, { colour, shimmer, flag = 0 }] of Object.entries(keys)) {
+      added.push(entry(Number(slot), Number(key), colour, false, flag));
+      if (shimmer) added.push(entry(Number(slot), Number(key), shimmer, true, flag));
+    }
+  }
+  const all = [...kept, ...added];
+  const out = new Uint8Array(MODPARTS.start + all.length * MODPARTS.size);
+  out.set(modparts.subarray(0, MODPARTS.start));
+  view(out).setUint32(8, all.length, true);
+  all.forEach((e, i) => out.set(e, MODPARTS.start + i * MODPARTS.size));
   return out;
 }
 
