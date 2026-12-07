@@ -7,7 +7,8 @@ import { checkProfile, DATA, GROUPS, nameHash } from '../src/save/profile.js';
 import { newRecord } from '../src/save/records.js';
 import { changeCar, exportSave, finishCareer, openSave, putStockCar, relinkGarage, removeCar, revealShops, setMoney, unlockParts } from '../src/save/savefile.js';
 import { fingerprint, isLinked } from '../src/save/web.js';
-import { handleOf, makeGarage, makeModParts, makeProfile, makeZip, reseal, STOCK_HANDLE } from './synthetic.js';
+import { readZip } from '../src/save/zip.js';
+import { handleOf, makeGarage, makeGarage2, makeModParts, makeProfile, makeZip, reseal, STOCK_HANDLE } from './synthetic.js';
 
 const read = (name) => JSON.parse(readFileSync(new URL(`../src/data/${name}.json`, import.meta.url), 'utf8'));
 const game = read('game');
@@ -186,4 +187,22 @@ test('showing the shops completes nothing', async () => {
   const save = await openSave(makeProfile(pair), 'TESTER', ids);
   const next = revealShops(save, 'TESTER', career, ids);
   assert.deepEqual(careerState(next.profiles[0].bytes, career), careerState(save.profiles[0].bytes, career));
+});
+
+test('slots 11-20 live in GARAGE2.DAT of nfsu2.xyz and bind to the profile like GARAGE.DAT', async () => {
+  const profile = makeProfile(pair, { locked: 3 });
+  const garage = makeGarage();
+  const garage2 = makeGarage2();
+  garage.set(fingerprint(profile), 8);
+  garage2.set(fingerprint(profile), 8);
+  const save = await openSave(await makeZip({ TESTER: profile, 'GARAGE.DAT': garage, 'GARAGE2.DAT': garage2, 'MODPARTS2.DAT': makeModParts([handleOf(10)]) }), 'saves.zip', ids);
+  assert.equal(save.profiles[0].slots.filter((s) => s.group === 'extra2').length, 10);
+  const next = put(save, 'extra2', 4, 'RX8');
+  const bytes = await exportSave(next);
+  const out = await openSave(bytes, 'saves.zip', ids);
+  assert.equal(carAt(out, 'extra2:4').carId, 'RX8');
+  assert.equal(carAt(out, 'extra:0'), null);
+  assert.ok(readZip(bytes).some((e) => e.name.endsWith('GARAGE2.DAT')));
+  const back = removeCar(out, out.profiles[0].path, { group: 'extra2', slot: 4 }, ids);
+  assert.equal(carAt(back, 'extra2:4'), null);
 });

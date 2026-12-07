@@ -4,17 +4,19 @@ import { SaveError } from './errors.js';
 import { driveFirstCar, garageRecord, GROUPS, readGarageSlot, readSlot, redirectCar, slotRecord, stockHandle, stockRating, writeGarageSlot, writeSlot } from './profile.js';
 import { emptyRecord, nameHash, newRecord, ownAllParts } from './records.js';
 
-/** Career slots 1-5 are in the profile, 6-10 in GARAGE.DAT: their handles count on. */
-const handleName = (group, slot) => (group === 'myCars' ? `TUNED_CAR_${slot}` : `CAREER_SLOT_${group === 'extra' ? GROUPS.career.count + slot : slot}`);
+/** Career slots 1-5 are in the profile, 6-10 in GARAGE.DAT and 11-20 in GARAGE2.DAT: their handles count on. */
+const FIRST = { career: 0, extra: GROUPS.career.count, extra2: GROUPS.career.count + 5 };
+export const handleName = (group, slot) => (group === 'myCars' ? `TUNED_CAR_${slot}` : `CAREER_SLOT_${FIRST[group] + slot}`);
+const FILE = { extra: 'garage', extra2: 'garage2' };
 
 const stateOf = (files, group, slot) => {
-  if (group !== 'extra') return readSlot(files.profile, group, slot);
-  if (!files.garage) throw new SaveError('save.noCar');
-  return readGarageSlot(files.garage, slot);
+  if (!FILE[group]) return readSlot(files.profile, group, slot);
+  if (!files[FILE[group]]) throw new SaveError('save.noCar');
+  return readGarageSlot(files[FILE[group]], slot);
 };
 
-const store = (files, group, slot, record) => (group === 'extra'
-  ? { ...files, garage: writeGarageSlot(files.garage, slot, record) }
+const store = (files, group, slot, record) => (FILE[group]
+  ? { ...files, [FILE[group]]: writeGarageSlot(files[FILE[group]], slot, record) }
   : { ...files, profile: writeSlot(files.profile, group, slot, record) });
 
 /** The handle of the first filled slot among the five career slots, except `slot`. */
@@ -32,7 +34,7 @@ function otherCareerCar(profile, slot = -1) {
  */
 export function putCar(files, group, slot, carId, stock) {
   const before = stateOf(files, group, slot);
-  if (group === 'extra' && !otherCareerCar(files.profile)) throw new SaveError('save.firstFive');
+  if (FILE[group] && !otherCareerCar(files.profile)) throw new SaveError('save.firstFive');
   const handle = before.handle || nameHash(handleName(group, slot));
   // As the dealer would, with the rating the profile's own game data gives this car.
   const rating = stockRating(files.profile, stock.index) ?? stock.rating;
@@ -41,7 +43,7 @@ export function putCar(files, group, slot, carId, stock) {
   return { ...next, gone: before.filled ? handle : 0, instead: handle };
 }
 
-export const recordOf = (files, group, slot) => (group === 'extra' ? garageRecord(files.garage, slot) : slotRecord(files.profile, group, slot));
+export const recordOf = (files, group, slot) => (FILE[group] ? garageRecord(files[FILE[group]], slot) : slotRecord(files.profile, group, slot));
 
 /** Marks every part as bought for one career car, so its shop offers all of them. */
 export function unlockCar(files, group, slot) {

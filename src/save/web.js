@@ -62,3 +62,26 @@ export function linkModParts(modparts, profile, gone = []) {
   entries.forEach((entry, i) => out.set(entry, MODPARTS.start + i * MODPARTS.size));
   return out;
 }
+
+/** Whether a backup ZIP comes from nfsu2.xyz: it carries the browser game's own files beside the profile. */
+export const isWebBackup = (names) => names.some((n) => ['settings.ini', 'registry.txt', 'autosave-profiles.txt'].includes(n) || /(^|\/)(GARAGE|MODPARTS)\.DAT$/.test(n));
+
+/**
+ * The own paint colours of a car: { [colour key]: { colour: [r, g, b], shimmer: [r, g, b] | null } }.
+ * MODPARTS.DAT keeps each as two entries of kind 11 (car handle and hash, 8 bytes of data, colour key,
+ * part id, kind): the first holds the base colour, the second the shimmer colour, both as 3f, flag, r, g, b, ...
+ */
+export function customColours(modparts, carHash, carHandle = 0) {
+  const out = {};
+  if (!modparts || !isModParts(modparts)) return out;
+  const v = view(modparts);
+  for (let at = MODPARTS.start; at < modparts.length; at += MODPARTS.size) {
+    // The entry names its car by handle (the slot) and hash; the first byte of the data is the part slot, 0x3f the body paint.
+    if (v.getUint32(at + 28, true) !== 11 || (v.getUint32(at + 4, true) !== carHash && (!carHandle || v.getUint32(at, true) !== carHandle)) || modparts[at + 8] !== 0x3f) continue;
+    const key = v.getUint32(at + 16, true);
+    const rgb = [modparts[at + 10], modparts[at + 11], modparts[at + 12]];
+    if (!out[key]) out[key] = { colour: rgb, shimmer: null };
+    else if (!out[key].shimmer) out[key].shimmer = rgb;
+  }
+  return out;
+}

@@ -348,6 +348,7 @@ export default {
   'garage.loaded': '{file} · Cars: {n}',
   'garage.profile': 'Profile',
   'garage.kept': 'Stays in this browser across reloads until you close it.',
+  'garage.webSlots': 'Slots 6 to 20 exist only in backups from nfsu2.xyz (11 to 20 after Caleb).',
   'garage.noAccess': 'The browser may not write the file. Allow access, or download the savegame.',
   'garage.restored': 'Your last savegame is loaded: {file}',
   'garage.restoredFrom': '(file of {date})',

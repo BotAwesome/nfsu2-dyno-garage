@@ -74,6 +74,17 @@ export function makeGarage() {
   return out;
 }
 
+/** GARAGE2.DAT with ten free slots (11-20), magic N2G2. */
+export function makeGarage2() {
+  const stride = GROUPS.career.stride;
+  const out = new Uint8Array(32 + 10 * stride);
+  const v = new DataView(out.buffer);
+  v.setUint32(0, 0x3247324e, true);
+  v.setUint32(4, 1, true);
+  for (let i = 0; i < 10; i++) out.set(emptyRecord({ handle: handleOf(10 + i), career: true }), 32 + i * stride);
+  return out;
+}
+
 /** MODPARTS.DAT: its head and one entry per handle. */
 export function makeModParts(handles) {
   const out = new Uint8Array(16 + (handles.length + 1) * 32);

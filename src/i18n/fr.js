@@ -348,6 +348,7 @@ export default {
   'garage.loaded': '{file} · Voitures : {n}',
   'garage.profile': 'Profil',
   'garage.kept': 'Reste dans ce navigateur après rechargement, jusqu’à ce que tu la fermes.',
+  'garage.webSlots': 'Les emplacements 6 à 20 n’existent que dans les sauvegardes de nfsu2.xyz (11 à 20 après Caleb).',
   'garage.noAccess': 'Le navigateur ne peut pas écrire le fichier. Autorise l’accès ou télécharge la sauvegarde.',
   'garage.restored': 'Ta dernière sauvegarde est chargée : {file}',
   'garage.restoredFrom': '(fichier du {date})',

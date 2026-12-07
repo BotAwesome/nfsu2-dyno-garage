@@ -348,6 +348,7 @@ export default {
   'garage.loaded': '{file} · Carros: {n}',
   'garage.profile': 'Perfil',
   'garage.kept': 'Continua neste navegador ao recarregar, até você fechar.',
+  'garage.webSlots': 'As vagas 6 a 20 só existem em backups do nfsu2.xyz (11 a 20 depois do Caleb).',
   'garage.noAccess': 'O navegador não pode gravar o arquivo. Permita o acesso ou baixe o jogo salvo.',
   'garage.restored': 'Seu último jogo salvo foi carregado: {file}',
   'garage.restoredFrom': '(arquivo de {date})',

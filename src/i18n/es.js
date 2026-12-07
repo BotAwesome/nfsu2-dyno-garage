@@ -348,6 +348,7 @@ export default {
   'garage.loaded': '{file} · Coches: {n}',
   'garage.profile': 'Perfil',
   'garage.kept': 'Se mantiene en este navegador al recargar, hasta que lo cierres.',
+  'garage.webSlots': 'Las plazas 6 a 20 solo existen en copias de nfsu2.xyz (11 a 20 tras Caleb).',
   'garage.noAccess': 'El navegador no puede escribir el archivo. Permite el acceso o descarga la partida.',
   'garage.restored': 'Tu última partida está cargada: {file}',
   'garage.restoredFrom': '(archivo del {date})',

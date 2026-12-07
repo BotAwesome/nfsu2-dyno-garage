@@ -348,6 +348,7 @@ export default {
   'garage.loaded': '{file} · Samochody: {n}',
   'garage.profile': 'Profil',
   'garage.kept': 'Zostaje w tej przeglądarce po odświeżeniu, dopóki go nie zamkniesz.',
+  'garage.webSlots': 'Miejsca 6 do 20 są tylko w kopiach z nfsu2.xyz (11 do 20 po Calebie).',
   'garage.noAccess': 'Przeglądarka nie może zapisać pliku. Zezwól na dostęp albo pobierz zapis.',
   'garage.restored': 'Wczytano ostatni zapis: {file}',
   'garage.restoredFrom': '(plik z {date})',

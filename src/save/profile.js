@@ -28,8 +28,11 @@ export const GROUPS = {
   career: { start: 0x5844, stride: 0x7f2, count: 5 },
   myCars: { start: 0x484, stride: 0x430, count: 20 },
 };
-/** nfsu2.xyz keeps career cars beyond the five original slots in GARAGE.DAT: same records. */
-const GARAGE = { magic: 0x4147324e, start: 0x20, stride: 0x7f2 };
+/**
+ * nfsu2.xyz keeps career cars beyond the five original slots in two files with the same records:
+ * GARAGE.DAT (slots 6-10, magic N2GA) and, after Caleb, GARAGE2.DAT (slots 11-20, magic N2G2).
+ */
+const GARAGE = { start: 0x20, stride: 0x7f2, magics: { extra: 0x4147324e, extra2: 0x3247324e } };
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, i) => {
   let c = (i << 24) >>> 0;
@@ -85,15 +88,22 @@ export function readCars(bytes, carIds) {
   return Object.entries(GROUPS).flatMap(([group, g]) => readBlock(bytes, byHash, group, DATA + g.start, g.stride, g.count));
 }
 
-export function isGarageFile(bytes) {
-  return bytes.length > GARAGE.start && view(bytes).getUint32(0, true) === GARAGE.magic && (bytes.length - GARAGE.start) % GARAGE.stride === 0;
+/** Which garage file this is, 'extra' (GARAGE.DAT) or 'extra2' (GARAGE2.DAT), or null. */
+export function garageKind(bytes) {
+  if (bytes.length <= GARAGE.start || (bytes.length - GARAGE.start) % GARAGE.stride !== 0) return null;
+  const magic = view(bytes).getUint32(0, true);
+  return Object.entries(GARAGE.magics).find(([, m]) => m === magic)?.[0] ?? null;
 }
+
+export const isGarageFile = (bytes) => garageKind(bytes) !== null;
+export const isGarageFile1 = (bytes) => garageKind(bytes) === 'extra';
+export const isGarageFile2 = (bytes) => garageKind(bytes) === 'extra2';
 
 export const garageSlots = (bytes) => (isGarageFile(bytes) ? (bytes.length - GARAGE.start) / GARAGE.stride : 0);
 
 export function readGarageCars(bytes, carIds) {
   if (!isGarageFile(bytes)) return [];
-  return readBlock(bytes, hashes(carIds), 'extra', GARAGE.start, GARAGE.stride, garageSlots(bytes));
+  return readBlock(bytes, hashes(carIds), garageKind(bytes), GARAGE.start, GARAGE.stride, garageSlots(bytes));
 }
 
 function garageAt(bytes, slot) {
@@ -198,7 +208,7 @@ export function writeMoney(bytes, money) {
 
 /** The same for a car in GARAGE.DAT (that file carries no checksum). */
 export function writeGarageCar(bytes, car, changes) {
-  if (!isGarageFile(bytes) || car.group !== 'extra') throw new SaveError('save.noCar');
+  if (garageKind(bytes) !== car.group || !car.group.startsWith('extra')) throw new SaveError('save.noCar');
   const out = bytes.slice();
   patchRecord(out, GARAGE.start + car.slot * GARAGE.stride, car, changes);
   return out;

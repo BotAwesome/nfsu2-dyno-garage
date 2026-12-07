@@ -348,6 +348,7 @@ export default {
   'garage.loaded': '{file} · Autos: {n}',
   'garage.profile': 'Profil',
   'garage.kept': 'Bleibt beim Neuladen in diesem Browser, bis du ihn schließt.',
+  'garage.webSlots': 'Die Plätze 6 bis 20 gibt es nur bei Backups von nfsu2.xyz (11 bis 20 nach Caleb).',
   'garage.noAccess': 'Der Browser darf die Datei nicht schreiben. Erlaube den Zugriff oder lade den Spielstand herunter.',
   'garage.restored': 'Dein letzter Spielstand ist geladen: {file}',
   'garage.restoredFrom': '(Datei vom {date})',
