@@ -6,7 +6,7 @@ import {
 import { completeCareer, setRaces, setStage, showShops } from './career.js';
 import { allOwned, nameHash } from './records.js';
 import { copyCar as copyInto, dropCar, handleName, putCar, recordOf, swapCars as swapSlots, unlockCar } from './slots.js';
-import { customCars, customColours, isLinked, isModParts, isWebBackup, linkGarage, linkModParts, mergeColours, writeCustomCar, writeOwnColours } from './web.js';
+import { customCars, customColours, isLinked, isModParts, isWebBackup, linkGarage, linkModParts, mergeColours, modParts, newModParts, writeCustomCar, writeModParts, writeOwnColours } from './web.js';
 import { isZip, newEntry, readZip, unpack, writeZip } from './zip.js';
 
 // A backup of the browser game also holds every screenshot and magazine shot: 1 to 3 MB each.
@@ -37,6 +37,29 @@ let customStock = {};
 /** `stock`: { [custom car]: { keys, base: name of the car it is built on, record: that car's entry of data/stockcars.json } }. */
 export const registerCustomCars = (stock) => { customStock = stock; };
 
+// Parts of mods (nfsu2.xyz's Underground 1 vinyls and spoilers): key -> the key the profile's record holds instead.
+let standInOf = new Map();
+/** `parts`: [[key, standIn], ...], set by the app (data/custom.js). */
+export const registerModParts = (parts) => { standInOf = new Map(parts); };
+
+/**
+ * A car's keys with its mod parts of MODPARTS.DAT on top (only those written for its record as it is). A custom car's
+ * entries name its base car, as the record does (backup of 2026-12-11).
+ */
+function withModParts(cars, files) {
+  return cars.map((car) => {
+    const file = files[car.group === 'extra2' ? 'modparts2' : 'modparts'];
+    if (!file) return car;
+    const record = recordOf({ profile: files.bytes, garage: files.garage?.bytes, garage2: files.garage2?.bytes }, car.group, car.slot);
+    const found = record ? modParts(file.bytes, car.hash, nameHash(handleName(car.group, car.slot)), record) : [];
+    if (!found.length) return car;
+    const keys = car.keys.slice();
+    const held = car.custom ? car.custom.recordKeys : car.keys;
+    for (const [slot, key, standIn] of found) if (slot < keys.length && held[slot] === standIn && keys[slot] === standIn) keys[slot] = key;
+    return { ...car, keys };
+  });
+}
+
 /**
  * A car the profile holds as its base car is a custom car when MODPARTS.DAT says so: it then has the custom car's
  * name and part keys (its stock ones, with the changed parts of MODPARTS.DAT on top) and is read only here.
@@ -64,7 +87,7 @@ function describe(files, carIds) {
   const plain = [...readCars(bytes, carIds), ...(garage?.linked ? readGarageCars(garage.bytes, carIds) : []), ...(garage2?.linked ? readGarageCars(garage2.bytes, carIds) : [])];
   const mine = customCars(modparts?.bytes);
   const second = customCars(modparts2?.bytes);
-  const cars = withCustom(plain, (group) => (group === 'extra2' ? second : mine));
+  const cars = withModParts(withCustom(plain, (group) => (group === 'extra2' ? second : mine)), files);
   return {
     changed: false, garageChanged: false, garage2Changed: false, modpartsChanged: false, modparts2Changed: false,
     ...files,
@@ -160,7 +183,8 @@ export function changeCar(save, path, car, changes, carIds) {
  */
 function withGarageFiles(save, path, group, carIds) {
   const profile = profileOf(save, path);
-  if (!save.web || !(group in GARAGE_SLOTS) || (profile.garage && profile.garage2)) return save;
+  const second = group === 'extra2' && profile.modparts && !profile.modparts2;
+  if (!save.web || !(group in GARAGE_SLOTS) || (profile.garage && profile.garage2 && !second)) return save;
   const folder = path.slice(0, path.lastIndexOf('/') + 1);
   const time = save.entries.find((e) => e.name === path)?.time ?? 0;
   const entries = [...save.entries];
@@ -172,6 +196,13 @@ function withGarageFiles(save, path, group, carIds) {
     entries.push(newEntry(`${folder}${file}`, bytes, time));
     made[field] = { path: `${folder}${file}`, bytes, linked: true };
     made[`${field}Changed`] = true;
+  }
+  // Slots 11-20 keep their UG1 parts and own colours in a MODPARTS2.DAT of their own.
+  if (second) {
+    const bytes = newModParts(profile.modparts.bytes);
+    entries.push(newEntry(`${folder}MODPARTS2.DAT`, bytes, time));
+    made.modparts2 = { path: `${folder}MODPARTS2.DAT`, bytes };
+    made.modparts2Changed = true;
   }
   const profiles = save.profiles.map((p) => (p.path !== path ? p : describe({ ...p, ...made }, carIds)));
   return { ...save, entries, profiles };
@@ -194,9 +225,12 @@ function putCustomLook(save, path, target, keys, carIds) {
   const field = target.group === 'extra2' ? 'modparts2' : 'modparts';
   const profile = next.profiles.find((p) => p.path === path);
   if (!profile[field]) throw new SaveError('save.customCar');
-  const bytes = writeCustomCar(profile[field].bytes, nameHash(handleName(target.group, target.slot)), { car: nameHash(target.carId), base: nameHash(custom.base), keys, stock: custom.keys, record: recordOf({ profile: profile.bytes, garage: profile.garage?.bytes, garage2: profile.garage2?.bytes }, target.group, target.slot) });
+  // Mod parts (UG1 vinyls) are entries of their own for the base car, not changed parts of the custom car.
+  const parts = keys.flatMap((key, slot) => (standInOf.has(key) ? [[slot, key, standInOf.get(key)]] : []));
+  const ownKeys = keys.map((key) => (standInOf.has(key) ? standInOf.get(key) : key));
+  const bytes = writeCustomCar(profile[field].bytes, nameHash(handleName(target.group, target.slot)), { car: nameHash(target.carId), base: nameHash(custom.base), keys: ownKeys, stock: custom.keys, record: recordOf({ profile: profile.bytes, garage: profile.garage?.bytes, garage2: profile.garage2?.bytes }, target.group, target.slot) });
   const profiles = next.profiles.map((p) => (p.path !== path ? p : describe({ ...p, [field]: { ...p[field], bytes }, [`${field}Changed`]: true }, carIds)));
-  return { ...next, profiles };
+  return putModParts({ ...next, profiles }, path, target, parts, carIds);
 }
 
 /**
@@ -215,6 +249,21 @@ function putColours(save, path, { group, slot }, own, carIds) {
   if (!had && !Object.keys(all).length) return save;
   const record = recordOf({ profile: profile.bytes, garage: profile.garage?.bytes, garage2: profile.garage2?.bytes }, group, slot);
   const bytes = writeOwnColours(profile[field].bytes, handle, car.hash, record, all);
+  const profiles = save.profiles.map((p) => (p.path !== path ? p : describe({ ...p, [field]: { ...p[field], bytes }, [`${field}Changed`]: true }, carIds)));
+  return { ...save, profiles };
+}
+
+/** Gives the car in a slot exactly the mod parts `parts`, tagged with its record as it is now (a custom car: its base car's). */
+function putModParts(save, path, { group, slot }, parts, carIds) {
+  const profile = profileOf(save, path);
+  const field = colourFile(group);
+  const car = slotAt(profile, { group, slot });
+  if (!profile[field] || !car) return save;
+  const handle = nameHash(handleName(group, slot));
+  const record = recordOf({ profile: profile.bytes, garage: profile.garage?.bytes, garage2: profile.garage2?.bytes }, group, slot);
+  const before = profile[field].bytes;
+  const bytes = writeModParts(before, handle, car.hash, record, parts);
+  if (!parts.length && bytes.length === before.length) return save;
   const profiles = save.profiles.map((p) => (p.path !== path ? p : describe({ ...p, [field]: { ...p[field], bytes }, [`${field}Changed`]: true }, carIds)));
   return { ...save, profiles };
 }
@@ -258,11 +307,22 @@ function needStock(save, path, ...targets) {
   }
 }
 
+/** The mod parts of the stock car in a slot, as `modParts` reads them. */
+function partsIn(profile, target) {
+  const car = slotAt(profile, target);
+  const file = profile[colourFile(target.group)];
+  if (!car || car.custom || !file) return [];
+  const record = recordOf({ profile: profile.bytes, garage: profile.garage?.bytes, garage2: profile.garage2?.bytes }, target.group, target.slot);
+  return record ? modParts(file.bytes, car.hash, nameHash(handleName(target.group, target.slot)), record) : [];
+}
+
 /** Puts a copy of the car in slot `from` into slot `to` (replacing its car): same parts, paint, tuning and own colours. */
 export function copyCar(save, path, from, to, carIds) {
   needStock(save, path, from);
   const own = coloursIn(profileOf(save, path), from);
-  const next = apply(withGarageFiles(save, path, to.group, carIds), path, (files) => copyInto(files, from, to), carIds);
+  const parts = partsIn(profileOf(save, path), from);
+  let next = apply(withGarageFiles(save, path, to.group, carIds), path, (files) => copyInto(files, from, to), carIds);
+  next = putModParts(next, path, to, parts, carIds);
   return replaceColours(next, path, to, 0, own, carIds);
 }
 
@@ -271,8 +331,20 @@ export function swapCars(save, path, a, b, carIds) {
   needStock(save, path, a, b);
   const profile = profileOf(save, path);
   const [ownA, ownB] = [coloursIn(profile, a), coloursIn(profile, b)];
+  const [partsA, partsB] = [partsIn(profile, a), partsIn(profile, b)];
   const [hashA, hashB] = [slotAt(profile, a)?.hash, slotAt(profile, b)?.hash];
   let next = apply(save, path, (files) => swapSlots(files, a, b), carIds);
+  // The entries of the car that stood in a slot before go with it (a car of another model has another hash).
+  for (const [target, hash] of [[a, hashA], [b, hashB]]) {
+    const field = colourFile(target.group);
+    const p = profileOf(next, path);
+    if (!p[field] || !hash) continue;
+    const record = recordOf({ profile: p.bytes, garage: p.garage?.bytes, garage2: p.garage2?.bytes }, target.group, target.slot);
+    const bytes = writeModParts(p[field].bytes, nameHash(handleName(target.group, target.slot)), hash, record, []);
+    next = { ...next, profiles: next.profiles.map((q) => (q.path !== path ? q : describe({ ...q, [field]: { ...q[field], bytes }, [`${field}Changed`]: true }, carIds))) };
+  }
+  next = putModParts(next, path, a, partsB, carIds);
+  next = putModParts(next, path, b, partsA, carIds);
   next = replaceColours(next, path, a, hashA, ownB, carIds);
   return replaceColours(next, path, b, hashB, ownA, carIds);
 }
@@ -284,12 +356,16 @@ export const resetCar = (save, path, target, stock, carIds) => {
 };
 
 export function putLook(save, path, target, keys, { unlock = false, own = null } = {}, carIds) {
-  if (customStock[target.carId]) return putCustomLook(save, path, target, keys, carIds);
-  let next = save;
+  if (customStock[target.carId]) return putCustomLook(withGarageFiles(save, path, target.group, carIds), path, target, keys, carIds);
+  let next = withGarageFiles(save, path, target.group, carIds);
   if (target.stock) next = putStockCar(next, path, target, target.carId, target.stock, carIds);
   const car = next.profiles.find((p) => p.path === path).cars.find((c) => c.key === `${target.group}:${target.slot}`);
   if (!car) throw new SaveError('save.noCar');
-  next = changeCar(next, path, car, { keys }, carIds);
+  // The record holds a part the game knows; the mod's own part goes into MODPARTS.DAT (lost without that file).
+  const parts = keys.flatMap((key, slot) => (standInOf.has(key) ? [[slot, key, standInOf.get(key)]] : []));
+  const recordKeys = keys.map((key) => (standInOf.has(key) ? standInOf.get(key) : key));
+  next = changeCar(next, path, car, { keys: recordKeys }, carIds);
+  next = putModParts(next, path, target, parts, carIds);
   next = putColours(next, path, target, own, carIds);
   return unlock && car.group !== 'myCars' ? unlockParts(next, path, [car], carIds) : next;
 }

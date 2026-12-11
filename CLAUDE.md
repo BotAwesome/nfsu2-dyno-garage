@@ -117,4 +117,6 @@ Texts stay short.
 Same as in Design Garage: `prefs.version` (`original` | `revived`, asked once, `VersionAsk.jsx`), and the custom cars of
 Revived (S2000, Integra, Impreza 2.5 RS) are read from `MODPARTS.DAT` (`save/web.js`, `savefile.js`): the profile holds
 them as their base car, here they get their own name and are tuned as that base car (`physicsId`). The savegame code is
-shared with Design Garage; copy fixes both ways.
+shared with Design Garage; copy fixes both ways. Underground 1 vinyls and spoilers sit in `MODPARTS.DAT` as kind 0
+entries with a stand-in in the record; `data/ug1.json` (copied from Design Garage) gives `registerModParts` the stand-ins,
+so a look written back keeps them. Design Garage's CLAUDE.md describes the other entries (discs, neons, flame).

@@ -5,6 +5,13 @@
 // Layout as in the browser game's runtime/garage.c and modpacks.c, checked against a real backup.
 import { CARS_SIZE, DATA } from './profile.js';
 
+const KIND_COLOUR = 11;
+/** Brake disc colour (nfsu2.xyz, since 2026-12-10): the same eight data bytes as an own colour, slot 0xff, key 0, kind 19. */
+export const KIND_DISC = 19;
+export const DISC_SLOT = 0xff;
+/** The colour of the nitrous flame (kind 5): no part slot, so the own colours keep it under this made-up slot. */
+const KIND_FLAME = 5;
+export const FLAME_SLOT = 0x100;
 const MODPARTS = { magic: 0x504d324e, head: 0x4448504d, headKind: 3, start: 16, size: 32 };
 const GARAGE_AT = { fingerprint: 8, drive: 16, quickRace: 20, standIn: 24, records: 32 };
 
@@ -63,6 +70,17 @@ export function linkModParts(modparts, profile, gone = []) {
   return out;
 }
 
+/**
+ * A MODPARTS2.DAT (slots 11-20) for a backup that has none yet: the header and the head entry of MODPARTS.DAT and
+ * nothing else, as the game makes it (backup of 2026-12-11).
+ */
+export function newModParts(modparts) {
+  const out = new Uint8Array(MODPARTS.start + MODPARTS.size);
+  out.set(modparts.subarray(0, MODPARTS.start + MODPARTS.size));
+  view(out).setUint32(8, 1, true);
+  return out;
+}
+
 /** Whether a backup ZIP comes from nfsu2.xyz: it carries the browser game's own files beside the profile. */
 export const isWebBackup = (names) => names.some((n) => ['settings.ini', 'registry.txt', 'autosave-profiles.txt'].includes(n) || /(^|\/)(GARAGE|MODPARTS)\.DAT$/.test(n));
 
@@ -74,6 +92,10 @@ export const isWebBackup = (names) => names.some((n) => ['settings.ini', 'regist
  * The slot is that of the colour in the car record (0x3f body paint, 0x49 rim paint, ...). The key is the stock
  * colour the own one replaces. The tag is that of the car's record (`identityTag`), so the colours belong to
  * exactly that state of the car.
+ * The brake discs are kind 19 with key 0 under slot 0xff: an own colour (flag 1 for Metallic, the hue left at 0), or
+ * instead of 0xff the number of one of the eight finishes (1-8, the rest 0), read as { preset } under slot 0xff.
+ * The nitrous flame is kind 5, key 0, with the number of its colour where the slot would be (the shop's order, 1 red to
+ * 9 white), read as { preset } under the made-up slot 0x100.
  */
 export function customColours(modparts, carHash, carHandle = 0) {
   const out = {};
@@ -81,9 +103,19 @@ export function customColours(modparts, carHash, carHandle = 0) {
   const v = view(modparts);
   for (let at = MODPARTS.start; at < modparts.length; at += MODPARTS.size) {
     // The entry names its car by handle (the slot) and hash; with a handle only that slot's colours count.
-    if (v.getUint32(at + 28, true) !== 11 || v.getUint32(at + 4, true) !== carHash || (carHandle && v.getUint32(at, true) !== carHandle)) continue;
+    const kind = v.getUint32(at + 28, true);
+    if (![KIND_COLOUR, KIND_DISC, KIND_FLAME].includes(kind) || v.getUint32(at + 4, true) !== carHash || (carHandle && v.getUint32(at, true) !== carHandle)) continue;
     const slot = modparts[at + 8];
     const key = v.getUint32(at + 16, true);
+    if (kind === KIND_FLAME) {
+      if (slot) (out[FLAME_SLOT] ??= {})[0] = { colour: [0, 0, 0], shimmer: null, flag: 0, preset: slot };
+      continue;
+    }
+    // A disc entry names one of the eight finishes by its number instead of a slot (backup of 2026-12-11).
+    if (kind === KIND_DISC && slot !== DISC_SLOT) {
+      if (slot) (out[DISC_SLOT] ??= {})[0] = { colour: [0, 0, 0], shimmer: null, flag: 0, preset: slot };
+      continue;
+    }
     const rgb = [modparts[at + 10], modparts[at + 11], modparts[at + 12]];
     const colours = (out[slot] ??= {});
     if (!colours[key]) colours[key] = { colour: rgb, shimmer: null, flag: modparts[at + 9] };
@@ -92,7 +124,6 @@ export function customColours(modparts, carHash, carHandle = 0) {
   return out;
 }
 
-const KIND_COLOUR = 11;
 
 /** The hue of a colour in whole degrees, the way the entries keep it. */
 export function hueOf([r, g, b]) {
@@ -128,32 +159,85 @@ export function writeOwnColours(modparts, handle, car, record, own) {
   const kept = [];
   for (let at = MODPARTS.start; at < modparts.length; at += MODPARTS.size) {
     const entry = modparts.slice(at, at + MODPARTS.size);
-    const mine = v.getUint32(at + 28, true) === KIND_COLOUR && v.getUint32(at, true) === handle && v.getUint32(at + 4, true) === car;
+    const mine = [KIND_COLOUR, KIND_DISC, KIND_FLAME].includes(v.getUint32(at + 28, true)) && v.getUint32(at, true) === handle && v.getUint32(at + 4, true) === car;
     if (!mine) kept.push(entry);
   }
   const tag = identityTag(record);
-  const entry = (slot, key, rgb, shimmer, flag) => {
+  const entry = (slot, key, rgb, shimmer, flag, preset) => {
     const e = new Uint8Array(MODPARTS.size);
     const w = view(e);
     w.setUint32(0, handle, true);
     w.setUint32(4, car, true);
+    if (preset) {
+      e[8] = preset;
+      e.set(tag, 20);
+      w.setUint32(28, slot === FLAME_SLOT ? KIND_FLAME : KIND_DISC, true);
+      return e;
+    }
     e[8] = slot;
     e[9] = shimmer ? 1 : flag;
     e.set(rgb, 10);
     e[13] = shimmer ? 1 : 0;
-    if (!shimmer) w.setUint16(14, hueOf(rgb), true);
+    if (!shimmer && slot !== DISC_SLOT) w.setUint16(14, hueOf(rgb), true); // the game leaves the hue of a disc colour at 0
     w.setUint32(16, key, true);
     e.set(tag, 20);
-    w.setUint32(28, KIND_COLOUR, true);
+    w.setUint32(28, slot === DISC_SLOT ? KIND_DISC : KIND_COLOUR, true);
     return e;
   };
   const added = [];
   for (const [slot, keys] of Object.entries(own)) {
-    for (const [key, { colour, shimmer, flag = 0 }] of Object.entries(keys)) {
-      added.push(entry(Number(slot), Number(key), colour, false, flag));
+    for (const [key, { colour, shimmer, flag = 0, preset }] of Object.entries(keys)) {
+      added.push(entry(Number(slot), Number(key), colour, false, flag, [DISC_SLOT, FLAME_SLOT].includes(Number(slot)) ? preset : 0));
       if (shimmer) added.push(entry(Number(slot), Number(key), shimmer, true, flag));
     }
   }
+  const all = [...kept, ...added];
+  const out = new Uint8Array(MODPARTS.start + all.length * MODPARTS.size);
+  out.set(modparts.subarray(0, MODPARTS.start));
+  view(out).setUint32(8, all.length, true);
+  all.forEach((e, i) => out.set(e, MODPARTS.start + i * MODPARTS.size));
+  return out;
+}
+
+const KIND_MOD_PART = 0;
+
+/**
+ * Parts of mods on a stock car (nfsu2.xyz: the Underground 1 vinyls and spoilers). The profile's record holds a part the
+ * game knows in that slot (a spoiler the UG1 one is copied from, no vinyl); MODPARTS.DAT keeps the real one as an entry
+ * of kind 0: car handle, car hash, part slot, the mod's key, the record's stand-in key, the tag of the record. Read from
+ * a real backup (2026-12-11). Only entries whose tag is that of `record` count: they belong to exactly that car.
+ * Returns [[slot, key, standIn], ...].
+ */
+export function modParts(modparts, carHash, carHandle, record) {
+  const out = [];
+  if (!modparts || !isModParts(modparts)) return out;
+  const v = view(modparts);
+  const tag = identityTag(record);
+  for (let at = MODPARTS.start; at < modparts.length; at += MODPARTS.size) {
+    if (v.getUint32(at + 28, true) !== KIND_MOD_PART || v.getUint32(at, true) !== carHandle || v.getUint32(at + 4, true) !== carHash) continue;
+    if (!tag.every((b, i) => modparts[at + 20 + i] === b)) continue;
+    out.push([v.getUint32(at + 8, true), v.getUint32(at + 12, true), v.getUint32(at + 16, true)]);
+  }
+  return out;
+}
+
+/** A copy of MODPARTS.DAT in which the car of one slot has exactly the mod parts `parts` ([[slot, key, standIn], ...]). */
+export function writeModParts(modparts, handle, car, record, parts) {
+  const v = view(modparts);
+  const kept = [];
+  for (let at = MODPARTS.start; at < modparts.length; at += MODPARTS.size) {
+    const mine = v.getUint32(at + 28, true) === KIND_MOD_PART && v.getUint32(at, true) === handle && v.getUint32(at + 4, true) === car;
+    if (!mine) kept.push(modparts.slice(at, at + MODPARTS.size));
+  }
+  const tag = identityTag(record);
+  const added = parts.map(([slot, key, standIn]) => {
+    const e = new Uint8Array(MODPARTS.size);
+    const w = view(e);
+    [handle, car, slot, key, standIn].forEach((word, i) => w.setUint32(i * 4, word >>> 0, true));
+    e.set(tag, 20);
+    w.setUint32(28, KIND_MOD_PART, true);
+    return e;
+  });
   const all = [...kept, ...added];
   const out = new Uint8Array(MODPARTS.start + all.length * MODPARTS.size);
   out.set(modparts.subarray(0, MODPARTS.start));
@@ -225,7 +309,8 @@ export function writeCustomCar(modparts, handle, { car, base, keys, stock, recor
   for (let slot = 0; slot < KEY_COUNT; slot++) if (keys[slot] !== stock[slot] && keys[slot]) changed.push([slot, keys[slot]]);
   const parts = [];
   for (let i = 0; i < changed.length; i += 4) {
-    const group = Array.from({ length: 4 }, (_, k) => changed[Math.min(i + k, changed.length - 1)]);
+    // An entry with fewer than four parts fills the rest with slot 0xff and key 0, as the game does (backup of 2026-12-11).
+    const group = Array.from({ length: 4 }, (_, k) => changed[i + k] ?? [0xff, 0]);
     const e = new Uint8Array(MODPARTS.size);
     const w = view(e);
     w.setUint32(0, handle, true);
